@@ -1,0 +1,43 @@
+{% extends "store/layout.html" %}
+{% load i18n %}
+
+{% block title %}{% trans "Create Backup" %}{% endblock %}
+
+{% block content %}
+<div class="container mt-4">
+    <h1 class="mb-4">{% trans "Storage Backup" %}</h1>
+
+    <section class="form-section" style="max-width: 720px;">
+        <h2>{% trans "Download Backup" %}</h2>
+        <p>{% trans "Create a ZIP file containing the database and uploaded media." %}</p>
+        <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="download" />
+            <button type="submit" class="btn btn-primary">{% trans "Create and Download Backup" %}</button>
+        </form>
+    </section>
+
+    <section class="form-section" style="max-width: 720px; margin-top: 24px;">
+        <h2>{% trans "Upload Backup" %}</h2>
+        <p>{% trans "Restore this database and media from a previously downloaded ZIP backup." %}</p>
+        <form method="post" enctype="multipart/form-data">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="upload" />
+            <input type="file" name="backup_file" accept=".zip,application/zip" required />
+            <button type="submit" class="btn btn-primary">{% trans "Upload and Restore" %}</button>
+        </form>
+    </section>
+
+    <section class="form-section" style="max-width: 720px; margin-top: 24px;">
+        <h2>{% trans "Reset Storage" %}</h2>
+        <p>{% trans "Permanently clear inventory, sales, returns, and uploaded media. User accounts are preserved." %}</p>
+        <form method="post" onsubmit="return confirm('Reset all storage? This cannot be undone.');">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="reset" />
+            <label for="confirm_reset">{% trans "Type RESET to confirm" %}</label>
+            <input id="confirm_reset" type="text" name="confirm_reset" autocomplete="off" required />
+            <button type="submit" class="btn btn-danger">{% trans "Reset Storage" %}</button>
+        </form>
+    </section>
+</div>
+{% endblock %}

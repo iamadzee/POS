@@ -1,0 +1,170 @@
+{% extends "store/layout.html" %}
+
+{% block title %}Process Return - {{ invoice_number }}{% endblock %}
+
+{% block content %}
+<section class="inventory-section">
+  <div class="inventory-card">
+    <div class="inventory-header" style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 12px;">
+      <div>
+        <span class="eyebrow">Refund &amp; Restock</span>
+        <h1>Return Items &mdash; {{ invoice_number }}</h1>
+        <p style="color: var(--grey); margin: 4px 0 0; font-size: 13px;">
+          Customer: <strong>{{ customer_name }}</strong> &middot;
+          Original Date: {{ created_at|date:"M d, Y - h:i A" }} &middot;
+          Original Total: <strong>{{ total_amount }}</strong>
+        </p>
+      </div>
+      <div style="display: flex; gap: 8px;">
+        <a href="{% url 'invoice_detail' lookup_key %}" class="btn-secondary" style="padding: 8px 12px; font-size: 13px;">&larr; View Invoice</a>
+        <a href="{% url 'returns_list' %}" class="btn-secondary" style="padding: 8px 12px; font-size: 13px;">All Returns</a>
+      </div>
+    </div>
+
+    {% if not has_returnable_items %}
+      <div class="alert alert-info">
+        All items on this invoice have already been fully returned.
+      </div>
+    {% else %}
+      <form method="post" action="{% url 'process_return' lookup_key %}" id="process-return-form">
+        {% csrf_token %}
+
+        <div class="table-wrap">
+          <table class="inventory-table">
+            <thead>
+              <tr>
+                <th>Medicine / Batch</th>
+                <th>Sold Qty</th>
+                <th>Already Returned</th>
+                <th>Returnable</th>
+                <th>Net Unit Price</th>
+                <th>Return Qty</th>
+                <th style="text-align: right;">Est. Refund</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for sale in sales %}
+                <tr>
+                  <td>
+                    <strong>{{ sale.item_name }}</strong>
+                    {% if sale.batch_number %}
+                      <small style="display:block;color:var(--grey);font-size:11px;">Batch: {{ sale.batch_number }}</small>
+                    {% endif %}
+                  </td>
+                  <td>{{ sale.quantity }}</td>
+                  <td>{{ sale.returned_quantity }}</td>
+                  <td>
+                    {% if sale.returnable_quantity > 0 %}
+                      <span class="badge-stock">{{ sale.returnable_quantity }} left</span>
+                    {% else %}
+                      <span class="badge-expired">0 left</span>
+                    {% endif %}
+                  </td>
+                  <td>{{ sale.effective_unit_price }}</td>
+                  <td>
+                    {% if sale.returnable_quantity > 0 %}
+                      <input
+                        type="number"
+                        name="return_qty_{{ sale.id }}"
+                        class="cart-qty-input return-qty-input"
+                        min="0"
+                        max="{{ sale.returnable_quantity }}"
+                        value="0"
+                        data-unit-price="{{ sale.effective_unit_price }}"
+                        data-sale-id="{{ sale.id }}"
+                        style="width: 74px;"
+                      />
+                    {% else %}
+                      <input type="hidden" name="return_qty_{{ sale.id }}" value="0" />
+                      <span style="color: var(--grey);">—</span>
+                    {% endif %}
+                  </td>
+                  <td style="text-align: right;">
+                    <strong class="line-refund" data-sale-id="{{ sale.id }}">0.00</strong>
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+
+        <div class="checkout-customer-row" style="margin-top: 16px;">
+          <div class="form-field">
+            <label for="reason">Return Reason</label>
+            <input
+              type="text"
+              id="reason"
+              name="reason"
+              list="return-reasons"
+              placeholder="e.g. Wrong medicine, Customer changed mind, Damaged packaging"
+              required
+            />
+            <datalist id="return-reasons">
+              <option value="Customer changed mind"></option>
+              <option value="Wrong dosage / medicine"></option>
+              <option value="Doctor changed prescription"></option>
+              <option value="Damaged packaging"></option>
+              <option value="Near expiry"></option>
+            </datalist>
+          </div>
+
+          <div class="form-field" style="display: flex; align-items: flex-end;">
+            <div>
+              <input type="hidden" name="restock" value="0" />
+              <label class="checkbox-inline">
+                <input type="checkbox" name="restock" value="1" checked />
+                <span>Restock returned units back into active unexpired inventory</span>
+              </label>
+              <small class="field-hint">Uncheck if the returned medicine is damaged, opened, or expired.</small>
+            </div>
+          </div>
+        </div>
+
+        <div class="cart-footer">
+          <div class="cart-summary-meta">
+            <span>Units to Return: <strong id="return-total-units">0</strong></span>
+            <span class="cart-grand-total" style="color: #aa3333;">Total Refund: <span id="return-total-refund">0.00</span></span>
+          </div>
+          <div class="cart-actions">
+            <button type="submit" class="primary-btn">Confirm Return &amp; Issue Refund Slip</button>
+          </div>
+        </div>
+      </form>
+    {% endif %}
+  </div>
+</section>
+
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  var inputs = document.querySelectorAll(".return-qty-input");
+  var totalUnitsEl = document.getElementById("return-total-units");
+  var totalRefundEl = document.getElementById("return-total-refund");
+
+  function recalc() {
+    var units = 0;
+    var refund = 0;
+    inputs.forEach(function (inp) {
+      var qty = Math.max(0, parseInt(inp.value, 10) || 0);
+      var max = parseInt(inp.max, 10) || 0;
+      if (qty > max) {
+        qty = max;
+        inp.value = String(max);
+      }
+      var price = parseFloat(inp.dataset.unitPrice) || 0;
+      var line = qty * price;
+      units += qty;
+      refund += line;
+      var out = document.querySelector('.line-refund[data-sale-id="' + inp.dataset.saleId + '"]');
+      if (out) out.textContent = line.toFixed(2);
+    });
+    if (totalUnitsEl) totalUnitsEl.textContent = String(units);
+    if (totalRefundEl) totalRefundEl.textContent = refund.toFixed(2);
+  }
+
+  inputs.forEach(function (inp) {
+    inp.addEventListener("input", recalc);
+    inp.addEventListener("change", recalc);
+  });
+});
+</script>
+{% endblock %}

@@ -1,0 +1,116 @@
+{% extends "store/layout.html" %}
+{% load static %}
+
+{% block title %}Return Slip {{ return_number }} - Times Medical{% endblock %}
+{% block extra_head %}<script defer src="{% static 'store/scanner.js' %}"></script>{% endblock %}
+
+{% block content %}
+<section class="inventory-section">
+  <div class="invoice-toolbar no-print">
+    <div class="invoice-toolbar-left">
+      <a href="{% url 'returns_list' %}" class="btn-secondary" style="padding: 9px 14px; font-size: 13px;">&larr; All Returns</a>
+      {% if invoice %}
+        <a href="{% url 'invoice_detail' invoice.invoice_number %}" class="btn-secondary" style="padding: 9px 14px; font-size: 13px;">Original Invoice</a>
+      {% endif %}
+    </div>
+    <div class="invoice-toolbar-right">
+      <button type="button" onclick="window.print()" class="primary-btn" style="padding: 9px 14px; font-size: 13px;">Print Return Slip</button>
+    </div>
+  </div>
+
+  <div class="invoice-sheet">
+    <div class="invoice-sheet-header">
+      <div class="invoice-brand">
+        <div class="brand-mark">TM</div>
+        <div>
+          <div class="invoice-store-name">TIMES MEDICAL</div>
+          <div class="invoice-store-sub">Medical Supply &amp; Care</div>
+        </div>
+      </div>
+
+      <div class="invoice-meta-right">
+        <div class="invoice-doc-title" style="color: #aa3333;">RETURN / REFUND SLIP</div>
+        <div><strong>Return #:</strong> {{ return_number }}</div>
+        {% if invoice %}
+          <div><strong>Original Invoice:</strong> {{ invoice.invoice_number }}</div>
+        {% endif %}
+        <div><strong>Date:</strong> {{ timestamp|date:"M d, Y - h:i A" }}</div>
+      </div>
+    </div>
+
+    <div class="invoice-parties">
+      <div>
+        <div class="invoice-label">Return Reason</div>
+        <div class="invoice-value"><strong>{{ reason }}</strong></div>
+      </div>
+      <div style="text-align: right;">
+        <div class="invoice-label">Processed By</div>
+        <div class="invoice-value"><strong>{{ processed_by.username|default:"Counter Staff" }}</strong></div>
+      </div>
+    </div>
+
+    <div class="table-wrap">
+      <table class="inventory-table">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Medicine / Batch</th>
+            <th style="text-align: right;">Qty Returned</th>
+            <th style="text-align: right;">Unit Refund</th>
+            <th>Inventory Status</th>
+            <th style="text-align: right;">Refund Amount</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for line in return_lines %}
+            <tr>
+              <td>{{ forloop.counter }}</td>
+              <td>
+                <strong>{{ line.item_name }}</strong>
+                {% if line.batch_number %}
+                  <small style="display:block;color:var(--grey);font-size:11px;">Batch: {{ line.batch_number }}</small>
+                {% endif %}
+              </td>
+              <td style="text-align: right;">{{ line.quantity_returned }}</td>
+              <td style="text-align: right;">{{ line.unit_price }}</td>
+              <td>
+                {% if line.restocked %}
+                  <span class="badge-stock">Restocked</span>
+                {% else %}
+                  <span class="badge-expired">Not Restocked</span>
+                {% endif %}
+              </td>
+              <td style="text-align: right; color: #aa3333;"><strong>-{{ line.refund_amount }}</strong></td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <div class="invoice-totals-wrap">
+      <div>
+        <div class="invoice-label">Return Barcode</div>
+        <div id="return-barcode" class="barcode-box" style="margin-top: 6px;"></div>
+      </div>
+      <div class="invoice-totals-box">
+        <div class="invoice-total-row">
+          <span>Total Units Returned</span>
+          <span>{{ total_units }}</span>
+        </div>
+        <div class="invoice-total-row invoice-grand-row" style="color: #aa3333;">
+          <span>Total Refunded</span>
+          <span>-{{ total_refund }}</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  if (window.TMScanner) {
+    window.TMScanner.renderBarcodeSvg(document.getElementById("return-barcode"), "{{ return_number|escapejs }}");
+  }
+});
+</script>
+{% endblock %}

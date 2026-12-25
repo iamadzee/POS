@@ -1,11 +1,42 @@
 {% extends "store/layout.html" %}
+{% load static %}
 
 {% block title %}Create New Item{% endblock %}
+{% block extra_head %}<script defer src="{% static 'store/scanner.js' %}"></script>{% endblock %}
 
 {% block content %}
 <section class="form-section">
   <div class="form-card">
-    <h1>Create New Item</h1>
+    <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 10px; margin-bottom: 14px;">
+      <div>
+        <span class="eyebrow">Catalog &amp; GTIN Setup</span>
+        <h1 style="margin: 6px 0 0;">Create New Item</h1>
+      </div>
+      <span class="printer-pill {% if scanner_status.hardware_detected %}printer-pill-ok{% else %}printer-pill-idle{% endif %}">
+        {% if scanner_status.hardware_detected %}
+          2D Hardware Scanner Ready ({{ scanner_status.devices.0.name }})
+        {% else %}
+          1D/2D HID Scanner Ready
+        {% endif %}
+      </span>
+    </div>
+
+    <!-- 1D / 2D Barcode, QR & GS1 DataMatrix Auto-Fill Bar -->
+    <div class="scanner-bar">
+      <div class="scanner-bar-row">
+        <input
+          type="text"
+          id="new-scan-input"
+          class="scanner-input"
+          placeholder="Scan 1D Barcode, QR, or 2D GS1 DataMatrix to auto-fill GTIN, Batch &amp; Expiry..."
+          autocomplete="off"
+        />
+        <button type="button" id="new-scan-btn" class="btn-archive-sm">Parse Code</button>
+        <button type="button" id="new-cam-btn" class="btn-restore">Camera Scan</button>
+        <button type="button" id="new-serial-btn" class="btn-archive-sm">2D Serial</button>
+      </div>
+      <div id="new-scan-status" class="scanner-feedback" style="display: none;"></div>
+    </div>
 
     <form class="medical-form" action="{% url 'new' %}" method="post">
       {% csrf_token %}
@@ -16,6 +47,16 @@
           <input id="name" type="text" name="name" placeholder="Enter item name" required />
         </div>
 
+        <div class="form-field">
+          <label for="gtin">GTIN / Barcode Number</label>
+          <input id="gtin" type="text" name="gtin" placeholder="e.g. 08901234567890 (8/12/13/14 digits)" autocomplete="off" />
+        </div>
+
+        <div class="form-field">
+          <label for="batch_number">Customizable Batch Number</label>
+          <input id="batch_number" type="text" name="batch_number" placeholder="e.g. LOT-2026-A1" autocomplete="off" required />
+        </div>
+
         <div class="form-field full">
           <label for="description">Description</label>
           <textarea id="description" name="description" placeholder="Enter item description" required></textarea>
@@ -23,7 +64,12 @@
 
         <div class="form-field">
           <label for="quantity">Quantity</label>
-          <input id="quantity" type="number" name="quantity" placeholder="Enter item quantity" required />
+          <input id="quantity" type="number" name="quantity" min="1" placeholder="Enter item quantity" required />
+        </div>
+
+        <div class="form-field">
+          <label for="expiry_date">Expiry date</label>
+          <input id="expiry_date" type="date" name="expiry_date" required />
         </div>
 
         <div class="form-field">
@@ -35,15 +81,46 @@
           <label for="sale_price">Sale price</label>
           <input id="sale_price" step="0.01" type="number" name="sale_price" placeholder="Enter sale price" required />
         </div>
-
-        <div class="form-field full">
-          <label for="expiry_date">Expiry date</label>
-          <input id="expiry_date" type="date" name="expiry_date" required />
-        </div>
       </div>
 
       <button type="submit" class="primary-btn">Create Item</button>
     </form>
   </div>
 </section>
+
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  if (!window.TMScanner) return;
+  window.TMScanner.init({
+    inputEl: document.getElementById("new-scan-input"),
+    scanBtnEl: document.getElementById("new-scan-btn"),
+    cameraBtnEl: document.getElementById("new-cam-btn"),
+    serialBtnEl: document.getElementById("new-serial-btn"),
+    statusEl: document.getElementById("new-scan-status"),
+    onResult: function (data, source, setStatus) {
+      var parsed = data.parsed || {};
+      var filled = [];
+      if (parsed.gtin) {
+        document.getElementById("gtin").value = parsed.gtin;
+        filled.push("GTIN: " + parsed.gtin);
+      }
+      if (parsed.batch_number) {
+        document.getElementById("batch_number").value = parsed.batch_number;
+        filled.push("Batch: " + parsed.batch_number);
+      }
+      if (parsed.expiry_date) {
+        document.getElementById("expiry_date").value = parsed.expiry_date;
+        filled.push("Expiry: " + parsed.expiry_date);
+      }
+      if (data.item && data.item.name) {
+        setStatus("Note: Medicine '" + data.item.name + "' already exists for this GTIN! Filled: " + filled.join(" | "), "info");
+      } else if (filled.length > 0) {
+        setStatus("Auto-filled from " + parsed.format + ": " + filled.join(" | "), "ok");
+      } else {
+        setStatus("Code scanned, but no GTIN/Batch/Expiry fields were recognized.", "error");
+      }
+    }
+  });
+});
+</script>
 {% endblock %}

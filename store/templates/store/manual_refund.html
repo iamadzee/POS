@@ -1,0 +1,213 @@
+{% extends "store/layout.html" %}
+
+{% block title %}Refund Manually - Times Medical{% endblock %}
+
+{% block content %}
+<section class="inventory-section">
+  <div class="inventory-card">
+    <div class="inventory-header" style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 12px;">
+      <div>
+        <span class="eyebrow">No Receipt Needed</span>
+        <h1>Refund Manually</h1>
+        <p style="color: var(--grey); margin: 4px 0 0; font-size: 13px;">
+          Browse invoices from latest to oldest, or list the medicines from that purchase to find the closest matching invoice.
+        </p>
+      </div>
+      <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+        <a href="{% url 'returns_list' %}" class="btn-secondary" style="padding: 8px 14px; font-size: 13px;">&larr; Returns Dashboard</a>
+        <a href="{% url 'home' %}" class="btn-secondary" style="padding: 8px 14px; font-size: 13px;">Checkout</a>
+      </div>
+    </div>
+
+    <!-- Search by Purchase Elements -->
+    <div class="manual-refund-search-box">
+      <form method="get" action="{% url 'manual_refund' %}" id="manual-refund-form">
+        <div class="manual-search-row">
+          <div class="form-field" style="flex: 1 1 320px;">
+            <label for="items-search-input">List items in the purchase (comma, +, or space separated)</label>
+            <input
+              type="text"
+              id="items-search-input"
+              name="items"
+              value="{{ query }}"
+              placeholder="e.g. Paracetamol, Cetirizine  or  Azithromycin + Omeprazole  or  Customer Name"
+              autocomplete="off"
+              autofocus
+            />
+          </div>
+
+          <div class="form-field" style="flex: 0 0 auto;">
+            <button type="submit" class="primary-btn" style="padding: 10px 16px;">Find Closest Matches</button>
+          </div>
+
+          {% if query or hide_returned %}
+            <div class="form-field" style="flex: 0 0 auto;">
+              <a href="{% url 'manual_refund' %}" class="btn-secondary" style="padding: 10px 14px; font-size: 13px;">Clear</a>
+            </div>
+          {% endif %}
+        </div>
+
+        <div class="manual-search-tools">
+          {% if catalog_names %}
+            <div class="quick-item-adder">
+              <label for="quick-item-select" style="font-size: 12px; color: var(--grey); font-weight: bold;">Quick add medicine to search:</label>
+              <select id="quick-item-select" aria-label="Quick add medicine to search">
+                <option value="">-- Pick a medicine --</option>
+                {% for name in catalog_names %}
+                  <option value="{{ name }}">{{ name }}</option>
+                {% endfor %}
+              </select>
+              <button type="button" id="quick-add-item-btn" class="btn-archive-sm">+ Add to List</button>
+            </div>
+          {% endif %}
+
+          <label class="checkbox-inline" style="font-size: 12px;">
+            <input
+              type="checkbox"
+              name="hide_returned"
+              value="1"
+              {% if hide_returned %}checked{% endif %}
+              onchange="this.form.submit();"
+            />
+            <span>Hide fully returned invoices</span>
+          </label>
+        </div>
+      </form>
+    </div>
+
+    <!-- Results Status Bar -->
+    <div class="alert alert-info" style="margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+      {% if is_searching %}
+        <span>
+          Found <strong>{{ matched_count }}</strong> closest matching invoice(s) for
+          <strong>"{{ query }}"</strong> (ranked by closest purchase match, newest first).
+        </span>
+        <a href="{% url 'manual_refund' %}" class="filter-pill">Show All Latest-to-Oldest</a>
+      {% else %}
+        <span>
+          Showing <strong>{{ matched_count }}</strong> invoice(s) ordered from <strong>latest to oldest</strong>.
+        </span>
+      {% endif %}
+    </div>
+
+    <!-- Invoices List -->
+    <div class="table-wrap">
+      <table class="inventory-table">
+        <thead>
+          <tr>
+            <th>Date &amp; Invoice #</th>
+            <th>Customer / Staff</th>
+            <th>Items in Purchase</th>
+            <th>Total &amp; Status</th>
+            <th style="text-align: right;">Refund Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for entry in entries %}
+            <tr>
+              <td>
+                <a href="{% url 'invoice_detail' entry.invoice.invoice_number %}" class="receipt-tag">{{ entry.invoice.invoice_number }}</a>
+                <small style="display: block; color: var(--grey); font-size: 11px; margin-top: 3px;">
+                  {{ entry.invoice.created_at|date:"M d, Y - h:i A" }}
+                </small>
+                {% if entry.match_label %}
+                  <span class="match-pill {% if entry.matched_count == entry.total_clauses %}match-pill-exact{% else %}match-pill-partial{% endif %}">
+                    {{ entry.match_label }}
+                  </span>
+                {% endif %}
+              </td>
+              <td>
+                <strong>{{ entry.invoice.customer_name }}</strong>
+                {% if entry.invoice.customer_phone %}
+                  <small style="display: block; color: var(--grey); font-size: 11px;">{{ entry.invoice.customer_phone }}</small>
+                {% endif %}
+                <small style="display: block; color: var(--grey); font-size: 11px;">
+                  By: {{ entry.invoice.sold_by.username|default:"Counter" }}
+                </small>
+              </td>
+              <td>
+                <div class="purchase-items-list">
+                  {% for sale in entry.sales %}
+                    <span class="purchase-item-chip {% if sale.id in entry.matched_sale_ids %}purchase-item-chip-match{% endif %}">
+                      <strong>{{ sale.item_name }}</strong> &times; {{ sale.quantity }}
+                      {% if sale.batch_number %}
+                        <small>({{ sale.batch_number }})</small>
+                      {% endif %}
+                      {% if sale.returned_quantity > 0 %}
+                        <small style="color: #aa3333;">[{{ sale.returned_quantity }} ret]</small>
+                      {% endif %}
+                    </span>
+                  {% empty %}
+                    <span style="color: var(--grey); font-size: 12px;">No line items</span>
+                  {% endfor %}
+                </div>
+              </td>
+              <td>
+                <strong>{{ entry.invoice.total_amount }}</strong>
+                <div style="margin-top: 4px;">
+                  {% if entry.return_status %}
+                    <span class="badge-expired">{{ entry.return_status }}</span>
+                  {% else %}
+                    <span class="badge-stock">Completed</span>
+                  {% endif %}
+                </div>
+              </td>
+              <td style="text-align: right; white-space: nowrap;">
+                {% if entry.has_returnable %}
+                  <a href="{% url 'process_return' entry.invoice.invoice_number %}" class="primary-btn" style="padding: 7px 12px; font-size: 12px;">
+                    Select &amp; Refund
+                  </a>
+                {% else %}
+                  <a href="{% url 'invoice_detail' entry.invoice.invoice_number %}" class="btn-archive-sm">View Invoice</a>
+                {% endif %}
+              </td>
+            </tr>
+          {% empty %}
+            <tr>
+              <td colspan="5" class="empty-state">
+                {% if is_searching %}
+                  No invoices matched "{{ query }}". Try fewer keywords or check spelling, or
+                  <a href="{% url 'manual_refund' %}" style="text-decoration: underline;">view all invoices</a>.
+                {% else %}
+                  No invoices have been recorded yet.
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  var selectEl = document.getElementById("quick-item-select");
+  var addBtn = document.getElementById("quick-add-item-btn");
+  var searchInput = document.getElementById("items-search-input");
+  var form = document.getElementById("manual-refund-form");
+
+  function appendMedicine() {
+    if (!selectEl || !searchInput) return;
+    var val = selectEl.value.trim();
+    if (!val) return;
+    var current = searchInput.value.trim();
+    var existing = current ? current.split(/\s*,\s*/).map(function (s) { return s.toLowerCase(); }) : [];
+    if (existing.indexOf(val.toLowerCase()) === -1) {
+      searchInput.value = current ? (current + ", " + val) : val;
+    }
+    selectEl.value = "";
+    if (form) form.submit();
+  }
+
+  if (addBtn) {
+    addBtn.addEventListener("click", appendMedicine);
+  }
+  if (selectEl) {
+    selectEl.addEventListener("change", function () {
+      if (selectEl.value) appendMedicine();
+    });
+  }
+});
+</script>
+{% endblock %}

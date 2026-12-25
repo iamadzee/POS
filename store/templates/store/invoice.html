@@ -1,0 +1,232 @@
+{% extends "store/layout.html" %}
+{% load static %}
+
+{% block title %}Invoice {{ invoice_number }} - Times Medical{% endblock %}
+{% block extra_head %}<script defer src="{% static 'store/scanner.js' %}"></script>{% endblock %}
+
+{% block content %}
+<section class="inventory-section">
+  <!-- Action Bar (hidden when printing) -->
+  <div class="invoice-toolbar no-print">
+    <div class="invoice-toolbar-left">
+      <a href="{% url 'home' %}" class="primary-btn">&larr; New Sale (Checkout)</a>
+      <a href="{% url 'history' %}" class="btn-secondary" style="padding: 9px 14px; font-size: 13px;">Sales History</a>
+      {% if has_returnable_items %}
+        <a href="{% url 'process_return' lookup_key %}" class="btn-delete-perm" style="padding: 9px 14px; font-size: 13px;">Process Return</a>
+      {% endif %}
+    </div>
+
+    <div class="invoice-toolbar-right">
+      <button type="button" onclick="window.print()" class="btn-archive-folder">Print / Save Invoice</button>
+
+      {% if printer_status.connected or receipt_generated %}
+        <a href="{% url 'receipt_detail' lookup_key %}?print=1" class="primary-btn" style="padding: 9px 14px; font-size: 13px;">
+          Print Thermal Receipt
+        </a>
+        {% if printer_status.connected %}
+          <form action="{% url 'print_receipt' lookup_key %}" method="post" style="display: inline;">
+            {% csrf_token %}
+            <input type="hidden" name="next" value="invoice" />
+            <button type="submit" class="btn-restore" style="padding: 9px 12px; font-size: 13px;">
+              Send to {{ printer_status.printer_name }}
+            </button>
+          </form>
+        {% endif %}
+      {% else %}
+        <a href="{% url 'receipt_detail' lookup_key %}" class="btn-secondary" style="padding: 9px 14px; font-size: 13px;">
+          View Receipt
+        </a>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Printer & Receipt Status Banner (hidden when printing) -->
+  <div class="printer-banner no-print {% if printer_status.connected or receipt_generated %}printer-banner-ok{% else %}printer-banner-idle{% endif %}">
+    <div>
+      {% if receipt_generated %}
+        <strong>Receipt Generated:</strong> Thermal receipt prepared for connected printer
+        <strong>{{ printer_name|default:printer_status.printer_name }}</strong>.
+      {% elif printer_status.connected %}
+        <strong>Printer Connected:</strong> {{ printer_status.printer_name }} ({{ printer_status.method|upper }}).
+        Click <em>Send to {{ printer_status.printer_name }}</em> or <em>Print Thermal Receipt</em> to print.
+      {% else %}
+        <strong>No Local Printer Connected:</strong> Invoice saved digitally. Connect a printer to auto-generate receipts, or use <em>View Receipt</em> / <em>Print Invoice</em> via your browser.
+      {% endif %}
+    </div>
+    <a href="{% url 'receipt_detail' lookup_key %}?format=txt" target="_blank" class="filter-pill">Receipt .TXT</a>
+  </div>
+
+  <!-- Printable Invoice Sheet -->
+  <div class="invoice-sheet">
+    <div class="invoice-sheet-header">
+      <div class="invoice-brand">
+        <div class="brand-mark">TM</div>
+        <div>
+          <div class="invoice-store-name">TIMES MEDICAL</div>
+          <div class="invoice-store-sub">Medical Supply &amp; Care</div>
+        </div>
+      </div>
+
+      <div class="invoice-meta-right">
+        <div class="invoice-doc-title">
+          INVOICE
+          {% if return_status %}
+            <span class="badge-expired" style="vertical-align: middle; margin-left: 6px;">{{ return_status }}</span>
+          {% endif %}
+        </div>
+        <div><strong>Invoice #:</strong> {{ invoice_number }}</div>
+        <div><strong>Receipt #:</strong> {{ receipt_id }}</div>
+        <div><strong>Date:</strong> {{ created_at|date:"M d, Y - h:i A" }}</div>
+      </div>
+    </div>
+
+    <div class="invoice-parties">
+      <div>
+        <div class="invoice-label">Billed To</div>
+        <div class="invoice-value"><strong>{{ customer_name }}</strong></div>
+        {% if customer_phone %}
+          <div class="invoice-sub-value">Phone: {{ customer_phone }}</div>
+        {% endif %}
+      </div>
+
+      <div style="text-align: right;">
+        <div class="invoice-label">Served By</div>
+        <div class="invoice-value"><strong>{{ sold_by.username|default:"Counter Staff" }}</strong></div>
+        <div class="invoice-sub-value">Status: <strong>{% if return_status %}{{ return_status|upper }}{% else %}PAID{% endif %}</strong></div>
+      </div>
+    </div>
+
+    <div class="table-wrap">
+      <table class="inventory-table invoice-items-table">
+        <thead>
+          <tr>
+            <th style="width: 42px;">#</th>
+            <th>Medicine / Batch / GTIN</th>
+            <th style="text-align: right;">Qty</th>
+            <th style="text-align: right;">Unit Price</th>
+            <th style="text-align: right;">Discount</th>
+            <th style="text-align: right;">Line Total</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for sale in sales %}
+            <tr>
+              <td>{{ forloop.counter }}</td>
+              <td>
+                <strong>{{ sale.item_name }}</strong>
+                {% if sale.batch_number or sale.gtin %}
+                  <small style="display: block; color: var(--grey); font-size: 11px;">
+                    {% if sale.batch_number %}Batch: {{ sale.batch_number }}{% endif %}
+                    {% if sale.batch_number and sale.gtin %} &middot; {% endif %}
+                    {% if sale.gtin %}GTIN: {{ sale.gtin }}{% endif %}
+                  </small>
+                {% endif %}
+                {% if sale.returned_quantity > 0 %}
+                  <span class="badge-expired" style="margin-top: 3px;">Returned: {{ sale.returned_quantity }}</span>
+                {% endif %}
+              </td>
+              <td style="text-align: right;">{{ sale.quantity }}</td>
+              <td style="text-align: right;">{{ sale.selling_price }}</td>
+              <td style="text-align: right;">
+                {% if sale.discount_amount > 0 %}
+                  <span style="color: #aa3333;">-{{ sale.discount_amount }}</span>
+                {% else %}
+                  0.00
+                {% endif %}
+              </td>
+              <td style="text-align: right;"><strong>{{ sale.total_price }}</strong></td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <div class="invoice-totals-wrap">
+      <div class="invoice-notes">
+        <div class="invoice-label">Scan Barcode (For Fast Lookup / Returns)</div>
+        <div id="invoice-barcode" class="barcode-box" style="margin: 6px 0 10px;"></div>
+        <div class="invoice-label">Notes</div>
+        <p style="margin: 4px 0 0; font-size: 13px; color: var(--grey);">
+          Thank you for trusting Times Medical. Please present this invoice or scan the barcode above for any eligible returns.
+        </p>
+      </div>
+
+      <div class="invoice-totals-box">
+        <div class="invoice-total-row">
+          <span>Total Items / Units</span>
+          <span>{{ sales|length }} / {{ total_units }}</span>
+        </div>
+        <div class="invoice-total-row">
+          <span>Subtotal</span>
+          <span>{{ subtotal_amount }}</span>
+        </div>
+        {% if has_discount %}
+          <div class="invoice-total-row" style="color: #aa3333;">
+            <span>Discount</span>
+            <span>-{{ discount_amount }}</span>
+          </div>
+        {% endif %}
+        <div class="invoice-total-row invoice-grand-row">
+          <span>Grand Total</span>
+          <span>{{ total_amount }}</span>
+        </div>
+        {% if returned_units > 0 %}
+          <div class="invoice-total-row" style="color: #aa3333; margin-top: 6px;">
+            <span>Refunded ({{ returned_units }} units)</span>
+            <span>-{{ returned_amount }}</span>
+          </div>
+          <div class="invoice-total-row" style="font-weight: bold;">
+            <span>Net Paid</span>
+            <span>{{ net_amount }}</span>
+          </div>
+        {% endif %}
+      </div>
+    </div>
+
+    {% if returns %}
+      <div style="margin-top: 22px; padding-top: 14px; border-top: 1px solid var(--line);">
+        <div class="invoice-label" style="margin-bottom: 8px;">Recorded Returns on This Invoice</div>
+        <div class="table-wrap">
+          <table class="inventory-table">
+            <thead>
+              <tr>
+                <th>Return Slip</th>
+                <th>Item</th>
+                <th>Qty Returned</th>
+                <th>Refund</th>
+                <th>Restocked</th>
+                <th>Reason</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for ret in returns %}
+                <tr>
+                  <td><a href="{% url 'return_detail' ret.return_number %}" class="receipt-tag">{{ ret.return_number }}</a></td>
+                  <td><strong>{{ ret.item_name }}</strong></td>
+                  <td>{{ ret.quantity_returned }}</td>
+                  <td style="color: #aa3333; font-weight: bold;">-{{ ret.refund_amount }}</td>
+                  <td>{% if ret.restocked %}<span class="badge-stock">Restocked</span>{% else %}<span class="badge-expired">Not Restocked</span>{% endif %}</td>
+                  <td>{{ ret.reason }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    {% endif %}
+
+    <div class="invoice-footer">
+      <span>Times Medical &mdash; Official Sales Invoice</span>
+      <span>Generated on {{ created_at|date:"Y-m-d H:i" }}</span>
+    </div>
+  </div>
+</section>
+
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  if (window.TMScanner) {
+    window.TMScanner.renderBarcodeSvg(document.getElementById("invoice-barcode"), "{{ invoice_number|escapejs }}");
+  }
+});
+</script>
+{% endblock %}

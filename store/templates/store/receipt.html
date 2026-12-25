@@ -1,0 +1,139 @@
+{% extends "store/layout.html" %}
+{% load static %}
+
+{% block title %}Receipt {{ receipt_id }} - Times Medical{% endblock %}
+
+{% block extra_head %}
+<script defer src="{% static 'store/scanner.js' %}"></script>
+<style>
+  @media print {
+    @page {
+      size: 80mm auto;
+      margin: 2mm;
+    }
+    body {
+      background: #ffffff !important;
+    }
+    .receipt-sheet {
+      width: 100% !important;
+      max-width: none !important;
+      border: none !important;
+      margin: 0 !important;
+      padding: 4px !important;
+      box-shadow: none !important;
+    }
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<section class="inventory-section">
+  <div class="invoice-toolbar no-print" style="max-width: 420px; margin: 0 auto 14px;">
+    <a href="{% url 'invoice_detail' lookup_key %}" class="btn-secondary" style="padding: 8px 12px; font-size: 13px;">&larr; Invoice</a>
+    <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+      <button type="button" onclick="window.print()" class="primary-btn" style="padding: 8px 14px; font-size: 13px;">Print Receipt</button>
+      {% if printer_status.connected %}
+        <form action="{% url 'print_receipt' lookup_key %}" method="post" style="display: inline;">
+          {% csrf_token %}
+          <input type="hidden" name="next" value="receipt" />
+          <button type="submit" class="btn-restore" style="padding: 8px 12px; font-size: 13px;">
+            Send to {{ printer_status.printer_name }}
+          </button>
+        </form>
+      {% endif %}
+      <a href="{% url 'receipt_detail' lookup_key %}?format=txt" target="_blank" class="btn-archive-sm" style="padding: 8px 10px;">.TXT</a>
+    </div>
+  </div>
+
+  <!-- 80mm Thermal POS Receipt Layout -->
+  <div class="receipt-sheet">
+    <div class="receipt-center">
+      <div class="receipt-store">TIMES MEDICAL</div>
+      <div class="receipt-sub">Medical Supply &amp; Care</div>
+    </div>
+
+    <div class="receipt-divider-double"></div>
+
+    <div class="receipt-meta">
+      <div class="receipt-row"><span>Invoice:</span><span>{{ invoice_number }}</span></div>
+      {% if receipt_id and receipt_id != invoice_number %}
+        <div class="receipt-row"><span>Receipt:</span><span>{{ receipt_id }}</span></div>
+      {% endif %}
+      <div class="receipt-row"><span>Date:</span><span>{{ created_at|date:"M d, Y h:i A" }}</span></div>
+      <div class="receipt-row"><span>Cashier:</span><span>{{ sold_by.username|default:"Counter" }}</span></div>
+      <div class="receipt-row"><span>Customer:</span><span>{{ customer_name }}</span></div>
+      {% if customer_phone %}
+        <div class="receipt-row"><span>Phone:</span><span>{{ customer_phone }}</span></div>
+      {% endif %}
+    </div>
+
+    <div class="receipt-divider"></div>
+
+    <div class="receipt-row receipt-col-head">
+      <span>ITEM</span>
+      <span>AMOUNT</span>
+    </div>
+
+    <div class="receipt-divider"></div>
+
+    <div class="receipt-items">
+      {% for sale in sales %}
+        <div class="receipt-item-line">
+          <div class="receipt-item-name">{{ sale.item_name }}</div>
+          {% if sale.batch_number %}
+            <div style="font-size: 11px; color: #444;">&nbsp;&nbsp;Batch: {{ sale.batch_number }}</div>
+          {% endif %}
+          <div class="receipt-row">
+            <span>&nbsp;&nbsp;{{ sale.quantity }} x {{ sale.selling_price }}{% if sale.discount_amount > 0 %} (-{{ sale.discount_amount }}){% endif %}</span>
+            <span>{{ sale.total_price }}</span>
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+
+    <div class="receipt-divider"></div>
+
+    <div class="receipt-row"><span>Total Items:</span><span>{{ sales|length }}</span></div>
+    <div class="receipt-row"><span>Total Units:</span><span>{{ total_units }}</span></div>
+    {% if has_discount %}
+      <div class="receipt-row"><span>Subtotal:</span><span>{{ subtotal_amount }}</span></div>
+      <div class="receipt-row"><span>Discount:</span><span>-{{ discount_amount }}</span></div>
+    {% endif %}
+
+    <div class="receipt-divider-double"></div>
+
+    <div class="receipt-row receipt-total">
+      <span>GRAND TOTAL</span>
+      <span>{{ total_amount }}</span>
+    </div>
+
+    <div class="receipt-divider-double"></div>
+
+    <div id="receipt-barcode" class="receipt-center" style="margin: 8px 0;"></div>
+
+    <div class="receipt-center receipt-thanks">
+      <div>Thank you for visiting Times Medical!</div>
+      <div>Get well soon.</div>
+    </div>
+  </div>
+
+  <div class="no-print" style="text-align: center; margin-top: 16px;">
+    <a href="{% url 'home' %}" class="btn-secondary" style="padding: 9px 16px; font-size: 13px;">&larr; Back to Checkout</a>
+  </div>
+</section>
+
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  if (window.TMScanner) {
+    window.TMScanner.renderBarcodeSvg(document.getElementById("receipt-barcode"), "{{ invoice_number|escapejs }}");
+  }
+});
+</script>
+{% if auto_browser_print %}
+<script>
+  window.addEventListener("load", function () {
+    window.print();
+  });
+</script>
+{% endif %}
+{% endblock %}

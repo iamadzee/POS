@@ -2,18 +2,21 @@
 {% load static %}
 
 {% block title %}Inventory - Times Medical{% endblock %}
-{% block extra_head %}<script defer src="{% static 'store/table_sort.js' %}"></script>{% endblock %}
+{% block extra_head %}
+  <script defer src="{% static 'store/table_sort.js' %}"></script>
+  <script defer src="{% static 'store/record_tabs.js' %}"></script>
+{% endblock %}
 
 {% block content %}
 <section class="inventory-section">
-  <div class="inventory-card">
+  <div class="inventory-card" data-record-tabs data-initial-tab="{{ active_tab }}">
     <div class="inventory-header" style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 16px;">
       <div>
         <span class="eyebrow">
           {% if user.is_admin_user %}
-            Admin View • Full Financials & Controls
+            Admin View • Full Financials &amp; Controls
           {% else %}
-            Clerk View • Stock & Retail Prices
+            Clerk View • Stock &amp; Retail Prices
           {% endif %}
         </span>
         <h1>Inventory</h1>
@@ -21,7 +24,7 @@
 
       {% if user.is_admin_user %}
         <div style="display: flex; gap: 10px;">
-          <a href="{% url 'archives' %}" class="btn-archive-folder"> Open Archives Vault</a>
+          <a href="{% url 'archives' %}" class="btn-archive-folder">Open Archives Vault</a>
           <a href="{% url 'new' %}" class="primary-btn" style="padding: 0.6rem 1.1rem; font-size: 0.9rem;">+ New Item</a>
         </div>
       {% endif %}
@@ -33,115 +36,277 @@
         <div class="stat-box">
           <span class="stat-label">Sellable Cost Value</span>
           <strong>{{ total_cost_price }}</strong>
+          <span class="stat-sub">{{ total_sellable_units }} sellable units</span>
         </div>
 
         <div class="stat-box">
           <span class="stat-label">Expected Revenue</span>
           <strong>{{ total_selling_price }}</strong>
+          <span class="stat-sub">Stocked this month: {{ month_stocked_units }} units ({{ current_month_label }})</span>
         </div>
 
         <div class="stat-box">
           <span class="stat-label">Expected Profit</span>
           <strong>{{ total_profit }}</strong>
+          <span class="stat-sub">Stocked {{ current_year }} annum: {{ year_stocked_units }} units</span>
         </div>
       {% else %}
         <div class="stat-box">
           <span class="stat-label">Total Sellable Units</span>
           <strong>{{ total_sellable_units }}</strong>
+          <span class="stat-sub">Stocked this month: {{ month_stocked_units }} units</span>
         </div>
 
         <div class="stat-box">
           <span class="stat-label">Expected Retail Value</span>
           <strong>{{ total_selling_price }}</strong>
+          <span class="stat-sub">Stocked {{ current_year }} annum: {{ year_stocked_units }} units</span>
         </div>
 
         <div class="stat-box">
-          <span class="stat-label">Stock Status</span>
-          <strong style="color: #059669; font-size: 1.3rem;">Active Inventory</strong>
+          <span class="stat-label">Expiring This Month</span>
+          <strong>{{ month_expiring_units }} units</strong>
+          <span class="stat-sub">{{ year_expiring_units }} units expiring in {{ current_year }}</span>
         </div>
       {% endif %}
     </div>
 
-    <!-- Inventory Table -->
-    <div class="table-wrap">
-      <table class="inventory-table">
-        <thead>
-          <tr>
-            <th contenteditable="true" data-sort-type="text" title="Edit the heading and press Enter to sort by item name">Item Name</th>
-            <th contenteditable="true" data-sort-type="number" title="Edit the heading and press Enter to sort by quantity">Quantity</th>
-            {% if user.is_admin_user %}
-              <th contenteditable="true" data-sort-type="number" title="Edit the heading and press Enter to sort by cost price">Cost Price</th>
-            {% endif %}
-            <th contenteditable="true" data-sort-type="number" title="Edit the heading and press Enter to sort by selling price">Selling Price</th>
-            {% if user.is_admin_user %}
-              <th contenteditable="true" data-sort-type="number" title="Edit the heading and press Enter to sort by profit">Profit</th>
-            {% endif %}
-            <th data-sort-type="date" aria-label="Expiry Date">
-              <button type="button" class="table-sort-button" data-sort-cycle aria-label="Sort expiry date ascending">
-                Expiry Date <span class="sort-indicator" aria-hidden="true">↕</span>
-              </button>
-            </th>
-            {% if user.is_admin_user %}
-              <th style="text-align: right;">Manage</th>
-            {% endif %}
-          </tr>
-        </thead>
-        <tbody>
-          {% for batch in batches %}
-            <tr{% if batch.is_expired %} class="inventory-row-expired"{% endif %}>
-              <td data-sort-value="{{ batch.name }}">
-                <strong>{{ batch.name }}</strong>
-                {% if batch.id and user.is_admin_user %}
-                  <small style="color: var(--muted); display: block; font-size: 0.76rem;">Batch #{{ batch.id }}</small>
-                {% endif %}
-              </td>
-              <td>
-                <span class="badge-stock">{{ batch.amount }} units</span>
-              </td>
-              {% if user.is_admin_user %}
-                <td>{{ batch.cost_price }}</td>
-              {% endif %}
-              <td><strong>{{ batch.selling_price }}</strong></td>
-              {% if user.is_admin_user %}
-                <td style="color: #059669; font-weight: 600;">+{{ batch.profit }}</td>
-              {% endif %}
-              <td data-sort-value="{{ batch.expiry_date|date:'Y-m-d' }}">
-                {{ batch.expiry_date }}
-                {% if batch.is_expired %}
-                  <span class="badge-expired">Expired</span>
-                {% endif %}
-              </td>
-              {% if user.is_admin_user %}
-                <td style="text-align: right; white-space: nowrap;">
-                  {% if batch.id %}
-                    <form action="{% url 'archive_batch' batch.id %}" method="post" style="display: inline;" onsubmit="return confirm('Move Batch #{{ batch.id }} of {{ batch.name }} to Archives?');">
-                      {% csrf_token %}
-                      <button type="submit" class="btn-archive-sm" title="Archive this batch">
-                        Delete Batch
-                      </button>
-                    </form>
-                  {% endif %}
+    <!-- View Tabs -->
+    <div class="record-tabs" role="tablist">
+      <button type="button" class="record-tab-btn {% if active_tab == 'stock' %}is-active{% endif %}" data-tab-target="stock" role="tab">
+        Active Stock ({{ batches|length }})
+      </button>
+      <button type="button" class="record-tab-btn {% if active_tab == 'monthly' %}is-active{% endif %}" data-tab-target="monthly" role="tab">
+        Monthly Records ({{ monthly_inventory_records|length }})
+      </button>
+      <button type="button" class="record-tab-btn {% if active_tab == 'annual' %}is-active{% endif %}" data-tab-target="annual" role="tab">
+        Annual (Annum) Records ({{ annual_inventory_records|length }})
+      </button>
+    </div>
 
-                  {% if batch.item.id %}
-                    <form action="{% url 'archive_item' batch.item.id %}" method="post" style="display: inline;" onsubmit="return confirm('Archive entire medicine \'{{ batch.name }}\' and all its stock?');">
+    <!-- Tab 1: Active Inventory Table -->
+    <div class="record-tab-panel" data-tab-panel="stock" {% if active_tab != 'stock' %}hidden{% endif %}>
+      {% if selected_month or selected_year %}
+        <div class="alert alert-info" style="margin-bottom: 14px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+          <span>Showing batches stocked or expiring in <strong>{{ active_filter_label }}</strong></span>
+          <a href="{% url 'inventory' %}" class="filter-pill">Show All Active Stock</a>
+        </div>
+      {% endif %}
+
+      <div class="table-wrap">
+        <table class="inventory-table">
+          <thead>
+            <tr>
+              <th contenteditable="true" data-sort-type="text" title="Edit the heading and press Enter to sort by item name">Item Name / GTIN</th>
+              <th contenteditable="true" data-sort-type="text" title="Edit the heading and press Enter to sort by batch number">Batch #</th>
+              <th contenteditable="true" data-sort-type="number" title="Edit the heading and press Enter to sort by quantity">Quantity</th>
+              {% if user.is_admin_user %}
+                <th contenteditable="true" data-sort-type="number" title="Edit the heading and press Enter to sort by cost price">Cost Price</th>
+              {% endif %}
+              <th contenteditable="true" data-sort-type="number" title="Edit the heading and press Enter to sort by selling price">Selling Price</th>
+              {% if user.is_admin_user %}
+                <th contenteditable="true" data-sort-type="number" title="Edit the heading and press Enter to sort by profit">Profit</th>
+              {% endif %}
+              <th data-sort-type="date" aria-label="Expiry Date">
+                <button type="button" class="table-sort-button" data-sort-cycle aria-label="Sort expiry date ascending">
+                  Expiry Date <span class="sort-indicator" aria-hidden="true">↕</span>
+                </button>
+              </th>
+              {% if user.is_admin_user %}
+                <th style="text-align: right;">Manage</th>
+              {% endif %}
+            </tr>
+          </thead>
+          <tbody>
+            {% for batch in batches %}
+              <tr{% if batch.is_expired %} class="inventory-row-expired"{% endif %}>
+                <td data-sort-value="{{ batch.name }}">
+                  <strong>{{ batch.name }}</strong>
+                  {% if batch.gtin %}
+                    <small style="color: var(--grey); display: block; font-size: 0.74rem; font-family: monospace;">GTIN: {{ batch.gtin }}</small>
+                  {% endif %}
+                  {% if batch.id and user.is_admin_user %}
+                    <small style="color: var(--grey); display: block; font-size: 0.72rem;">Batch #{{ batch.id }}</small>
+                  {% endif %}
+                </td>
+                <td data-sort-value="{{ batch.display_batch_number }}">
+                  <span class="receipt-tag">{{ batch.display_batch_number }}</span>
+                  {% if batch.id and user.is_admin_user %}
+                    <form action="{% url 'edit_batch_number' batch.id %}" method="post" style="display: inline;" onsubmit="var v = prompt('Customize Batch Number for {{ batch.name|escapejs }}:', '{{ batch.batch_number|default:batch.display_batch_number|escapejs }}'); if (!v || !v.trim()) return false; this.batch_number.value = v.trim();">
                       {% csrf_token %}
-                      <button type="submit" class="btn-archive-item-sm" title="Archive entire medicine">
-                        Archive Item
-                      </button>
+                      <input type="hidden" name="batch_number" value="" />
+                      <button type="submit" class="btn-archive-sm" style="padding: 2px 5px; font-size: 11px; margin-left: 4px;" title="Customize batch number">Edit</button>
                     </form>
                   {% endif %}
                 </td>
-              {% endif %}
-            </tr>
-          {% empty %}
+                <td>
+                  <span class="badge-stock">{{ batch.amount }} units</span>
+                </td>
+                {% if user.is_admin_user %}
+                  <td>{{ batch.cost_price }}</td>
+                {% endif %}
+                <td><strong>{{ batch.selling_price }}</strong></td>
+                {% if user.is_admin_user %}
+                  <td style="color: #557455; font-weight: bold;">+{{ batch.profit }}</td>
+                {% endif %}
+                <td data-sort-value="{{ batch.expiry_date|date:'Y-m-d' }}">
+                  {{ batch.expiry_date }}
+                  {% if batch.is_expired %}
+                    <span class="badge-expired">Expired</span>
+                  {% endif %}
+                </td>
+                {% if user.is_admin_user %}
+                  <td style="text-align: right; white-space: nowrap;">
+                    {% if batch.id %}
+                      <form action="{% url 'archive_batch' batch.id %}" method="post" style="display: inline;" onsubmit="return confirm('Move Batch #{{ batch.id }} of {{ batch.name }} to Archives?');">
+                        {% csrf_token %}
+                        <button type="submit" class="btn-archive-sm" title="Archive this batch">
+                          Delete Batch
+                        </button>
+                      </form>
+                    {% endif %}
+
+                    {% if batch.item.id %}
+                      <form action="{% url 'archive_item' batch.item.id %}" method="post" style="display: inline;" onsubmit="return confirm('Archive entire medicine \'{{ batch.name }}\' and all its stock?');">
+                        {% csrf_token %}
+                        <button type="submit" class="btn-archive-item-sm" title="Archive entire medicine">
+                          Archive Item
+                        </button>
+                      </form>
+                    {% endif %}
+                  </td>
+                {% endif %}
+              </tr>
+            {% empty %}
+              <tr>
+                <td colspan="{% if user.is_admin_user %}8{% else %}5{% endif %}" class="empty-state">
+                  No medicines available in active inventory.
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Tab 2: Monthly Inventory Records -->
+    <div class="record-tab-panel" data-tab-panel="monthly" {% if active_tab != 'monthly' %}hidden{% endif %}>
+      <div class="table-wrap">
+        <table class="inventory-table">
+          <thead>
             <tr>
-              <td colspan="{% if user.is_admin_user %}7{% else %}4{% endif %}" class="empty-state">
-                No medicines available in active inventory.
-              </td>
+              <th>Month</th>
+              <th>Batches Added</th>
+              <th>Units Stocked</th>
+              <th>Remaining Units</th>
+              <th>Expiring Units</th>
+              {% if user.is_admin_user %}
+                <th>Stocked Cost</th>
+                <th>Sellable Cost</th>
+              {% endif %}
+              <th>Expected Revenue</th>
+              {% if user.is_admin_user %}
+                <th>Expected Profit</th>
+              {% endif %}
+              <th style="text-align: right;">View</th>
             </tr>
-          {% endfor %}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {% for rec in monthly_inventory_records %}
+              <tr>
+                <td><strong>{{ rec.label }}</strong></td>
+                <td>{{ rec.batches_added }}</td>
+                <td>{{ rec.units_stocked }}</td>
+                <td>{{ rec.current_units }}</td>
+                <td>
+                  {% if rec.expiring_units > 0 %}
+                    <span class="badge-expired">{{ rec.expiring_units }} ({{ rec.expiring_batches }} batch)</span>
+                  {% else %}
+                    0
+                  {% endif %}
+                </td>
+                {% if user.is_admin_user %}
+                  <td>{{ rec.stocked_cost_value }}</td>
+                  <td>{{ rec.cost_value }}</td>
+                {% endif %}
+                <td><strong>{{ rec.selling_value }}</strong></td>
+                {% if user.is_admin_user %}
+                  <td style="color: #557455; font-weight: bold;">+{{ rec.expected_profit }}</td>
+                {% endif %}
+                <td style="text-align: right;">
+                  <a href="{% url 'inventory' %}?month={{ rec.key }}&tab=stock" class="btn-archive-sm">Filter Stock</a>
+                </td>
+              </tr>
+            {% empty %}
+              <tr>
+                <td colspan="{% if user.is_admin_user %}10{% else %}7{% endif %}" class="empty-state">
+                  No monthly inventory records yet.
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Tab 3: Annual (Annum) Inventory Records -->
+    <div class="record-tab-panel" data-tab-panel="annual" {% if active_tab != 'annual' %}hidden{% endif %}>
+      <div class="table-wrap">
+        <table class="inventory-table">
+          <thead>
+            <tr>
+              <th>Year (Annum)</th>
+              <th>Batches Added</th>
+              <th>Units Stocked</th>
+              <th>Remaining Units</th>
+              <th>Expiring Units</th>
+              {% if user.is_admin_user %}
+                <th>Stocked Cost</th>
+                <th>Sellable Cost</th>
+              {% endif %}
+              <th>Expected Revenue</th>
+              {% if user.is_admin_user %}
+                <th>Expected Profit</th>
+              {% endif %}
+              <th style="text-align: right;">View</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for rec in annual_inventory_records %}
+              <tr>
+                <td><strong>{{ rec.year }}</strong></td>
+                <td>{{ rec.batches_added }}</td>
+                <td>{{ rec.units_stocked }}</td>
+                <td>{{ rec.current_units }}</td>
+                <td>
+                  {% if rec.expiring_units > 0 %}
+                    <span class="badge-expired">{{ rec.expiring_units }} ({{ rec.expiring_batches }} batch)</span>
+                  {% else %}
+                    0
+                  {% endif %}
+                </td>
+                {% if user.is_admin_user %}
+                  <td>{{ rec.stocked_cost_value }}</td>
+                  <td>{{ rec.cost_value }}</td>
+                {% endif %}
+                <td><strong>{{ rec.selling_value }}</strong></td>
+                {% if user.is_admin_user %}
+                  <td style="color: #557455; font-weight: bold;">+{{ rec.expected_profit }}</td>
+                {% endif %}
+                <td style="text-align: right;">
+                  <a href="{% url 'inventory' %}?year={{ rec.year }}&tab=stock" class="btn-archive-sm">Filter Year</a>
+                </td>
+              </tr>
+            {% empty %}
+              <tr>
+                <td colspan="{% if user.is_admin_user %}10{% else %}7{% endif %}" class="empty-state">
+                  No annual inventory records yet.
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
     </div>
   </div>
 </section>

@@ -1,11 +1,42 @@
 {% extends "store/layout.html" %}
+{% load static %}
 
 {% block title %}Add New Batch{% endblock %}
+{% block extra_head %}<script defer src="{% static 'store/scanner.js' %}"></script>{% endblock %}
 
 {% block content %}
 <section class="form-section">
     <div class="form-card">
-        <h1>Add New Batch</h1>
+        <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 10px; margin-bottom: 14px;">
+            <div>
+                <span class="eyebrow">Restock &amp; Lot Tracking</span>
+                <h1 style="margin: 6px 0 0;">Add New Batch</h1>
+            </div>
+            <span class="printer-pill {% if scanner_status.hardware_detected %}printer-pill-ok{% else %}printer-pill-idle{% endif %}">
+                {% if scanner_status.hardware_detected %}
+                    2D Hardware Scanner Ready ({{ scanner_status.devices.0.name }})
+                {% else %}
+                    1D/2D HID Scanner Ready
+                {% endif %}
+            </span>
+        </div>
+
+        <!-- 1D / 2D Scanner Bar to auto-select medicine & fill batch/expiry -->
+        <div class="scanner-bar">
+            <div class="scanner-bar-row">
+                <input
+                    type="text"
+                    id="add-scan-input"
+                    class="scanner-input"
+                    placeholder="Scan 1D Barcode, QR, or 2D GS1 DataMatrix to select item &amp; fill Batch/Expiry..."
+                    autocomplete="off"
+                />
+                <button type="button" id="add-scan-btn" class="btn-archive-sm">Parse Code</button>
+                <button type="button" id="add-cam-btn" class="btn-restore">Camera Scan</button>
+                <button type="button" id="add-serial-btn" class="btn-archive-sm">2D Serial</button>
+            </div>
+            <div id="add-scan-status" class="scanner-feedback" style="display: none;"></div>
+        </div>
 
         <form class="medical-form" action="{% url 'add' %}" method="post">
             {% csrf_token %}
@@ -17,12 +48,19 @@
                         <select id="item_id" name="item_id" required>
                             <option value="" disabled selected>-- Select an item --</option>
                             {% for item in items %}
-                                <option value="{{ item.id }}">{{ item.name }}</option>
+                                <option value="{{ item.id }}" data-gtin="{{ item.gtin }}">
+                                    {{ item.name }}{% if item.gtin %} (GTIN: {{ item.gtin }}){% endif %}
+                                </option>
                             {% empty %}
                                 <option value="" disabled>No items available yet</option>
                             {% endfor %}
                         </select>
                     </div>
+                </div>
+
+                <div class="form-field full">
+                    <label for="batch_number">Customizable Batch Number</label>
+                    <input id="batch_number" type="text" name="batch_number" placeholder="e.g. LOT-2026-B4" autocomplete="off" required>
                 </div>
 
                 <div class="form-field">
@@ -40,4 +78,39 @@
         </form>
     </div>
 </section>
+
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    if (!window.TMScanner) return;
+    window.TMScanner.init({
+        inputEl: document.getElementById("add-scan-input"),
+        scanBtnEl: document.getElementById("add-scan-btn"),
+        cameraBtnEl: document.getElementById("add-cam-btn"),
+        serialBtnEl: document.getElementById("add-serial-btn"),
+        statusEl: document.getElementById("add-scan-status"),
+        onResult: function (data, source, setStatus) {
+            var parsed = data.parsed || {};
+            var filled = [];
+            if (data.item && data.item.id) {
+                document.getElementById("item_id").value = String(data.item.id);
+                filled.push("Item: " + data.item.name);
+            }
+            if (parsed.batch_number) {
+                document.getElementById("batch_number").value = parsed.batch_number;
+                filled.push("Batch: " + parsed.batch_number);
+            }
+            if (parsed.expiry_date) {
+                document.getElementById("expiry_date").value = parsed.expiry_date;
+                filled.push("Expiry: " + parsed.expiry_date);
+            }
+            if (filled.length > 0) {
+                setStatus("Auto-filled: " + filled.join(" | "), "ok");
+                document.getElementById("quantity").focus();
+            } else {
+                setStatus("No matching medicine or GS1 batch info found for scanned code.", "error");
+            }
+        }
+    });
+});
+</script>
 {% endblock %}

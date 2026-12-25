@@ -24,12 +24,14 @@
             <a href="{% url 'home' %}">Checkout</a>
             {% if user.is_admin_user %}
               <a href="{% url 'new' %}">New Item</a>
+            {% endif%}
               <a href="{% url 'add' %}">Add Batch</a>
-            {% endif %}
             <a href="{% url 'inventory' %}">Inventory</a>
             <a href="{% url 'history' %}">History</a>
+            <a href="{% url 'returns_list' %}">Returns</a>
             {% if user.is_admin_user %}
               <a href="{% url 'archives' %}" class="nav-archive-link"> Archives</a>
+              <a href="{% url 'create_backup' %}" class="nav-backup-link">Backup</a>
             {% endif %}
           </nav>
 
@@ -39,6 +41,8 @@
               <span class="user-name">{{ user.username }}</span>
               {% if user.is_admin_user %}
                 <span class="role-badge role-admin">Admin</span>
+              {% elif user.is_manager_user %}
+                <span class="role-badge role-manager">Manager</span>
               {% else %}
                 <span class="role-badge role-clerk">Clerk</span>
               {% endif %}

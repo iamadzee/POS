@@ -1,52 +1,202 @@
 {% extends "store/layout.html" %}
+{% load static %}
 
 {% block title %}Home - Checkout{% endblock %}
+{% block extra_head %}<script defer src="{% static 'store/scanner.js' %}"></script>{% endblock %}
 
 {% block content %}
-<section class="form-section">
-  <div class="form-card">
-    <h1>Sell Item</h1>
+<section class="inventory-section">
+  <div class="inventory-card">
+    <div class="inventory-header" style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 12px;">
+      <div>
+        <span class="eyebrow">Counter Checkout</span>
+        <h1>Sell Items</h1>
+      </div>
+
+      <div class="printer-status-box">
+        <span id="scanner-pill" class="printer-pill {% if scanner_status.hardware_detected %}printer-pill-ok{% else %}printer-pill-idle{% endif %}">
+          {% if scanner_status.hardware_detected %}
+            2D Hardware Scanner: {{ scanner_status.devices.0.name }}
+          {% else %}
+            1D/2D HID Scanner Ready
+          {% endif %}
+        </span>
+        <span id="printer-pill" class="printer-pill {% if printer_status.connected %}printer-pill-ok{% else %}printer-pill-idle{% endif %}">
+          {% if printer_status.connected %}
+            Printer: {{ printer_status.printer_name }} (Auto-Receipt ON)
+          {% else %}
+            No Local Printer (Invoice Mode)
+          {% endif %}
+        </span>
+        <button type="button" id="refresh-printer-btn" class="btn-archive-sm" title="Re-check connected printer &amp; scanner">Check Hardware</button>
+        <a href="{% url 'manual_refund' %}" class="btn-archive-folder" style="padding: 6px 10px; font-size: 12px;">Refund Manually</a>
+      </div>
+    </div>
+
+    <!-- 1D / 2D Barcode, QR & GS1 DataMatrix Scanner Bar -->
+    <div class="scanner-bar">
+      <div class="scanner-bar-row">
+        <input
+          type="text"
+          id="checkout-scan-input"
+          class="scanner-input"
+          placeholder="Scan 1D Barcode (GTIN), QR Code, 2D GS1 DataMatrix, or Invoice #..."
+          autocomplete="off"
+        />
+        <button type="button" id="checkout-scan-btn" class="btn-archive-sm">Scan / Add</button>
+        <button type="button" id="checkout-cam-btn" class="btn-restore">Camera 1D/2D</button>
+        <button type="button" id="checkout-serial-btn" class="btn-archive-sm">Connect 2D Serial</button>
+      </div>
+      <div id="checkout-scan-status" class="scanner-feedback" style="display: none;"></div>
+    </div>
 
     <form class="medical-form" id="sell-form" method="post" action="{% url 'home' %}">
       {% csrf_token %}
+      <input type="hidden" name="cart_items" id="cart-items-input" value="" />
 
-      <div class="form-grid">
-        <div class="form-field full">
-          <label for="medicine-search">Select medicine (Search or type)</label>
+      <div class="checkout-entry-row">
+        <div class="form-field">
+          <label for="medicine-search">Select medicine (Search by name, GTIN, or batch #)</label>
           <div class="medicine-combobox">
             <input
               id="medicine-search"
               type="text"
               class="combobox-input"
-              placeholder="Type medicine name (e.g., Abbott, Paracetamol)..."
+              placeholder="Type medicine name, GTIN, or batch number..."
               autocomplete="off"
               autofocus
-              required
             />
-            <input type="hidden" name="item_id" id="selected-item-id" required />
+            <input type="hidden" id="selected-item-id" />
             <div id="combobox-dropdown" class="combobox-dropdown" style="display: none;"></div>
           </div>
-          <div id="combobox-error" class="combobox-error-msg" style="display: none;"></div>
-          <small class="field-hint">
-            ⌨️ <strong>Fast checkout:</strong> Type letters &rarr; press <kbd>&darr;</kbd> / <kbd>&uarr;</kbd> &rarr; press <kbd>Enter</kbd> to pick from highlighted list &rarr; enter quantity &rarr; press <kbd>Enter</kbd> to sell.
-          </small>
         </div>
 
-        <div class="form-field full">
-          <label for="quantity">Quantity to sell</label>
+        <div class="form-field">
+          <label for="quantity">Quantity</label>
           <input
             id="quantity"
             type="number"
-            name="quantity"
             min="1"
             value="1"
-            placeholder="Enter quantity to sell"
-            required
+            placeholder="Qty"
           />
+        </div>
+
+        <div class="form-field">
+          <button type="button" id="add-to-cart-btn" class="primary-btn">+ Add to Bill</button>
         </div>
       </div>
 
-      <button type="submit" id="submit-btn" class="primary-btn">Complete Sale</button>
+      <div id="combobox-error" class="combobox-error-msg" style="display: none;"></div>
+      <small class="field-hint">
+        <strong>Fast checkout:</strong> Scan any 1D/2D code directly (auto-adds to bill) OR type name/GTIN &rarr; <kbd>Enter</kbd> &rarr; qty &rarr; <kbd>Enter</kbd> &rarr; <kbd>Ctrl</kbd>+<kbd>Enter</kbd> to complete sale.
+      </small>
+
+      <!-- Multi-Item Checkout Cart -->
+      <div class="cart-panel">
+        <div class="cart-panel-header">
+          <h2>Checkout Bill (<span id="cart-item-count">0</span> items)</h2>
+          <button type="button" id="clear-cart-btn" class="btn-archive-sm" style="display: none;">Clear Bill</button>
+        </div>
+
+        <div class="table-wrap">
+          <table class="inventory-table" id="cart-table">
+            <thead>
+              <tr>
+                <th>Medicine / Batch</th>
+                <th>Unit Price</th>
+                <th>Quantity</th>
+                <th>Item Disc %</th>
+                <th>Line Total</th>
+                <th style="text-align: right;">Remove</th>
+              </tr>
+            </thead>
+            <tbody id="cart-tbody">
+              <tr id="cart-empty-row">
+                <td colspan="6" class="empty-state">
+                  No items in bill yet. Scan a 1D/2D code or search for medicines above to add items.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Discount & Invoice Customer Controls -->
+        <div class="checkout-discount-row">
+          <div class="form-field">
+            <label for="bill-discount-type">Bill Discount Type</label>
+            <div class="select-wrap">
+              <select id="bill-discount-type" name="bill_discount_type">
+                <option value="none" selected>No Bill Discount</option>
+                <option value="percent">Percentage (% Off)</option>
+                <option value="fixed">Fixed Amount Off</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-field">
+            <label for="bill-discount-value">Bill Discount Value</label>
+            <input
+              id="bill-discount-value"
+              type="number"
+              name="bill_discount_value"
+              step="0.01"
+              min="0"
+              value="0"
+              placeholder="0.00"
+            />
+          </div>
+
+          <div class="form-field">
+            <label for="customer_name">Customer Name (optional)</label>
+            <input
+              id="customer_name"
+              type="text"
+              name="customer_name"
+              placeholder="Walk-in Customer"
+              autocomplete="off"
+            />
+          </div>
+
+          <div class="form-field">
+            <label for="customer_phone">Customer Phone (optional)</label>
+            <input
+              id="customer_phone"
+              type="text"
+              name="customer_phone"
+              placeholder="Optional phone"
+              autocomplete="off"
+            />
+          </div>
+
+          <div class="form-field checkout-receipt-toggle">
+            <input type="hidden" name="auto_print_receipt" value="0" />
+            <label class="checkbox-inline">
+              <input
+                type="checkbox"
+                name="auto_print_receipt"
+                value="1"
+                id="auto-print-receipt"
+                {% if printer_status.connected %}checked{% endif %}
+              />
+              <span>Auto-generate &amp; print receipt when printer is connected</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="cart-footer">
+          <div class="cart-summary-meta">
+            <span>Items: <strong id="summary-items">0</strong></span>
+            <span>Units: <strong id="summary-units">0</strong></span>
+            <span>Subtotal: <strong id="summary-subtotal">0.00</strong></span>
+            <span>Discount: <strong id="summary-discount" style="color: #aa3333;">-0.00</strong></span>
+            <span class="cart-grand-total">Grand Total: <span id="summary-total">0.00</span></span>
+          </div>
+          <div class="cart-actions">
+            <button type="submit" id="submit-btn" class="primary-btn">Complete Sale &amp; Generate Invoice</button>
+          </div>
+        </div>
+      </div>
     </form>
   </div>
 </section>
@@ -58,9 +208,11 @@
   {
     "id": "{{ item.id }}",
     "name": "{{ item.name|escapejs }}",
+    "gtin": "{{ item.gtin|escapejs }}",
     "unexpired": {{ item.unexpired_quantity }},
     "expired": {{ item.expired_quantity }},
-    "price": "{{ item.selling_price }}"
+    "price": "{{ item.selling_price }}",
+    "batches": [{% for b in item.batches.all %}{% if not b.is_archived and b.quantity > 0 %}"{{ b.display_batch_number|escapejs }}"{% if not forloop.last %},{% endif %}{% endif %}{% endfor %}]
   }{% if not forloop.last %},{% endif %}
   {% endfor %}
 ]
@@ -70,15 +222,37 @@
 document.addEventListener('DOMContentLoaded', function () {
   const itemsJsonEl = document.getElementById('items-json');
   const itemsData = itemsJsonEl ? JSON.parse(itemsJsonEl.textContent) : [];
+  const itemsById = {};
+  itemsData.forEach(item => { itemsById[String(item.id)] = item; });
+
   const searchInput = document.getElementById('medicine-search');
-  const hiddenInput = document.getElementById('selected-item-id');
+  const hiddenItemId = document.getElementById('selected-item-id');
   const dropdown = document.getElementById('combobox-dropdown');
   const quantityInput = document.getElementById('quantity');
+  const addToCartBtn = document.getElementById('add-to-cart-btn');
+  const clearCartBtn = document.getElementById('clear-cart-btn');
+  const cartTbody = document.getElementById('cart-tbody');
+  const cartItemsInput = document.getElementById('cart-items-input');
+  const cartItemCountEl = document.getElementById('cart-item-count');
+  const summaryItemsEl = document.getElementById('summary-items');
+  const summaryUnitsEl = document.getElementById('summary-units');
+  const summarySubtotalEl = document.getElementById('summary-subtotal');
+  const summaryDiscountEl = document.getElementById('summary-discount');
+  const summaryTotalEl = document.getElementById('summary-total');
+  const billDiscTypeEl = document.getElementById('bill-discount-type');
+  const billDiscValEl = document.getElementById('bill-discount-value');
   const errorMsg = document.getElementById('combobox-error');
   const form = document.getElementById('sell-form');
 
   let activeIndex = -1;
   let filteredItems = [];
+  let cart = []; // [{ id, name, gtin, price, quantity, discount_percent, batch_id, batch_number, unexpired, expired }]
+
+  function escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+  }
 
   function showError(msg) {
     if (msg) {
@@ -92,13 +266,30 @@ document.addEventListener('DOMContentLoaded', function () {
     }
   }
 
+  function getQueuedQtyForItem(itemId) {
+    return cart
+      .filter(entry => String(entry.id) === String(itemId))
+      .reduce((sum, entry) => sum + entry.quantity, 0);
+  }
+
+  function filterItemsByQuery(query) {
+    const q = query.trim().toLowerCase();
+    if (!q) return itemsData;
+    return itemsData.filter(item => {
+      if (item.name.toLowerCase().includes(q)) return true;
+      if (item.gtin && item.gtin.toLowerCase().includes(q)) return true;
+      if (item.batches && item.batches.some(bn => bn.toLowerCase().includes(q))) return true;
+      return false;
+    });
+  }
+
   function renderDropdown(items) {
     filteredItems = items;
     activeIndex = items.length > 0 ? 0 : -1;
     dropdown.innerHTML = '';
 
     if (items.length === 0) {
-      dropdown.innerHTML = '<div style="padding: 10px 14px; color: #b91c1c; font-size: 0.9rem;">❌ No medicine found matching your search. Please add it first under "New Item".</div>';
+      dropdown.innerHTML = '<div style="padding: 10px 14px; color: #aa3333; font-size: 0.9rem;">No medicine found matching your search.</div>';
       dropdown.style.display = 'block';
       return;
     }
@@ -108,21 +299,24 @@ document.addEventListener('DOMContentLoaded', function () {
       itemEl.className = 'combobox-item' + (index === 0 ? ' active' : '');
       itemEl.dataset.index = index;
 
-      const stockBadge = item.unexpired > 0
-        ? `<span class="badge-stock">${item.unexpired} in stock</span>`
+      const remaining = Math.max(0, item.unexpired - getQueuedQtyForItem(item.id));
+      const stockBadge = remaining > 0
+        ? `<span class="badge-stock">${remaining} left</span>`
         : `<span class="badge-expired">Out of stock</span>`;
 
       const expiredBadge = item.expired > 0
         ? `<span class="badge-expired">${item.expired} expired</span>`
         : '';
 
+      const gtinSub = item.gtin ? `<small style="color:var(--grey); margin-left:6px; font-weight:normal;">GTIN: ${escapeHtml(item.gtin)}</small>` : '';
+
       itemEl.innerHTML = `
-        <span class="combobox-item-name">${item.name}</span>
+        <span class="combobox-item-name">${escapeHtml(item.name)}${gtinSub}</span>
         <span class="combobox-item-meta">
           ${stockBadge}
           ${expiredBadge}
-          <strong>${item.price}</strong>
-          <span class="enter-hint">↵ Enter</span>
+          <strong>${escapeHtml(item.price)}</strong>
+          <span class="enter-hint">Enter</span>
         </span>
       `;
 
@@ -137,7 +331,7 @@ document.addEventListener('DOMContentLoaded', function () {
   }
 
   function selectItem(item) {
-    hiddenInput.value = item.id;
+    hiddenItemId.value = item.id;
     searchInput.value = item.name;
     dropdown.style.display = 'none';
     showError('');
@@ -145,36 +339,296 @@ document.addEventListener('DOMContentLoaded', function () {
     quantityInput.select();
   }
 
-  searchInput.addEventListener('input', function () {
-    const query = this.value.trim().toLowerCase();
-    hiddenInput.value = '';
-    showError('');
+  function resolveCurrentSelection() {
+    if (hiddenItemId.value && itemsById[String(hiddenItemId.value)]) {
+      return itemsById[String(hiddenItemId.value)];
+    }
+    const query = searchInput.value.trim().toLowerCase();
+    if (!query) return null;
 
-    if (!query) {
-      renderDropdown(itemsData);
+    const exact = itemsData.find(i => i.name.toLowerCase() === query || (i.gtin && i.gtin.toLowerCase() === query));
+    if (exact) return exact;
+
+    if (filteredItems.length > 0) {
+      const idx = activeIndex >= 0 && activeIndex < filteredItems.length ? activeIndex : 0;
+      return filteredItems[idx];
+    }
+    return null;
+  }
+
+  function addItemEntry(item, qty, batchObj) {
+    const batchId = batchObj ? String(batchObj.id) : '';
+    const batchNumber = batchObj ? batchObj.batch_number : '';
+    const currentQueuedItemQty = getQueuedQtyForItem(item.id);
+    const newItemTotal = currentQueuedItemQty + qty;
+
+    if (newItemTotal > item.unexpired) {
+      if (item.expired > 0) {
+        showError(`Blocked: '${item.name}' has ${item.expired} expired unit(s) skipped. Only ${item.unexpired} unexpired unit(s) available (requested ${newItemTotal}).`);
+      } else {
+        showError(`Insufficient stock for '${item.name}'. Available: ${item.unexpired}, Requested total: ${newItemTotal}.`);
+      }
+      return false;
+    }
+
+    const existing = cart.find(entry => String(entry.id) === String(item.id) && String(entry.batch_id) === batchId);
+    if (existing) {
+      existing.quantity += qty;
+    } else {
+      cart.push({
+        id: String(item.id),
+        name: item.name,
+        gtin: item.gtin || '',
+        price: parseFloat(item.price),
+        quantity: qty,
+        discount_percent: 0,
+        batch_id: batchId,
+        batch_number: batchNumber,
+        unexpired: item.unexpired,
+        expired: item.expired
+      });
+    }
+
+    showError('');
+    renderCart();
+    return true;
+  }
+
+  function addCurrentItemToCart() {
+    const item = resolveCurrentSelection();
+    if (!item) {
+      showError('Please select a valid medicine from the list first.');
+      searchInput.focus();
+      return false;
+    }
+
+    const qty = parseInt(quantityInput.value, 10);
+    if (isNaN(qty) || qty <= 0) {
+      showError('Quantity must be at least 1.');
+      quantityInput.focus();
+      quantityInput.select();
+      return false;
+    }
+
+    const ok = addItemEntry(item, qty, null);
+    if (!ok) {
+      quantityInput.focus();
+      quantityInput.select();
+      return false;
+    }
+
+    hiddenItemId.value = '';
+    searchInput.value = '';
+    quantityInput.value = '1';
+    dropdown.style.display = 'none';
+    searchInput.focus();
+    return true;
+  }
+
+  function computeBillTotals() {
+    let totalUnits = 0;
+    let grossSubtotal = 0;
+    let itemDiscountTotal = 0;
+
+    cart.forEach(entry => {
+      const lineSub = entry.price * entry.quantity;
+      const pct = Math.min(100, Math.max(0, parseFloat(entry.discount_percent) || 0));
+      const lineDisc = Math.round(lineSub * pct) / 100;
+      totalUnits += entry.quantity;
+      grossSubtotal += lineSub;
+      itemDiscountTotal += lineDisc;
+    });
+
+    const afterItemDisc = Math.max(0, grossSubtotal - itemDiscountTotal);
+    const bType = billDiscTypeEl ? billDiscTypeEl.value : 'none';
+    const bVal = Math.max(0, parseFloat(billDiscValEl ? billDiscValEl.value : 0) || 0);
+    let billDisc = 0;
+
+    if (bType === 'percent' && bVal > 0) {
+      const clamped = Math.min(100, bVal);
+      billDisc = Math.round(afterItemDisc * clamped) / 100;
+    } else if (bType === 'fixed' && bVal > 0) {
+      billDisc = Math.min(bVal, afterItemDisc);
+    }
+
+    const totalDiscount = itemDiscountTotal + billDisc;
+    const grandTotal = Math.max(0, grossSubtotal - totalDiscount);
+
+    return { totalUnits, grossSubtotal, totalDiscount, grandTotal };
+  }
+
+  function updateSummaryTotals() {
+    const totals = computeBillTotals();
+    cartItemCountEl.textContent = String(cart.length);
+    summaryItemsEl.textContent = String(cart.length);
+    summaryUnitsEl.textContent = String(totals.totalUnits);
+    summarySubtotalEl.textContent = totals.grossSubtotal.toFixed(2);
+    summaryDiscountEl.textContent = '-' + totals.totalDiscount.toFixed(2);
+    summaryTotalEl.textContent = totals.grandTotal.toFixed(2);
+    cartItemsInput.value = JSON.stringify(
+      cart.map(entry => ({
+        item_id: entry.id,
+        quantity: entry.quantity,
+        batch_id: entry.batch_id || null,
+        discount_percent: parseFloat(entry.discount_percent) || 0
+      }))
+    );
+  }
+
+  function renderCart() {
+    cartTbody.innerHTML = '';
+
+    if (cart.length === 0) {
+      cartTbody.innerHTML = `
+        <tr id="cart-empty-row">
+          <td colspan="6" class="empty-state">
+            No items in bill yet. Scan a 1D/2D code or search for medicines above to add items.
+          </td>
+        </tr>
+      `;
+      clearCartBtn.style.display = 'none';
+      updateSummaryTotals();
       return;
     }
 
-    const matches = itemsData.filter(item =>
-      item.name.toLowerCase().includes(query)
-    );
-    renderDropdown(matches);
+    clearCartBtn.style.display = 'inline-block';
+
+    cart.forEach((entry, index) => {
+      const lineSub = entry.price * entry.quantity;
+      const pct = Math.min(100, Math.max(0, parseFloat(entry.discount_percent) || 0));
+      const lineDisc = Math.round(lineSub * pct) / 100;
+      const lineNet = Math.max(0, lineSub - lineDisc);
+
+      const metaParts = [`Available: ${entry.unexpired}`];
+      if (entry.gtin) metaParts.push(`GTIN: ${entry.gtin}`);
+      if (entry.batch_number) metaParts.push(`Scanned Batch: ${entry.batch_number}`);
+
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td>
+          <strong>${escapeHtml(entry.name)}</strong>
+          <small style="display: block; color: var(--grey); font-size: 11px;">${escapeHtml(metaParts.join(' · '))}</small>
+        </td>
+        <td>${entry.price.toFixed(2)}</td>
+        <td>
+          <div class="cart-qty-controls">
+            <button type="button" class="cart-qty-btn" data-action="dec" data-index="${index}" aria-label="Decrease quantity">-</button>
+            <input type="number" class="cart-qty-input" min="1" max="${entry.unexpired}" value="${entry.quantity}" data-index="${index}" />
+            <button type="button" class="cart-qty-btn" data-action="inc" data-index="${index}" aria-label="Increase quantity">+</button>
+          </div>
+        </td>
+        <td>
+          <input type="number" class="cart-disc-input" min="0" max="100" step="0.5" value="${pct}" data-index="${index}" aria-label="Item discount percent" />%
+        </td>
+        <td>
+          <strong>${lineNet.toFixed(2)}</strong>
+          ${lineDisc > 0 ? `<small style="display:block;color:#aa3333;font-size:11px;">-${lineDisc.toFixed(2)}</small>` : ''}
+        </td>
+        <td style="text-align: right;">
+          <button type="button" class="btn-delete-perm" data-action="remove" data-index="${index}" title="Remove item">✕</button>
+        </td>
+      `;
+      cartTbody.appendChild(tr);
+    });
+
+    updateSummaryTotals();
+  }
+
+  cartTbody.addEventListener('click', function (e) {
+    const btn = e.target.closest('button[data-action]');
+    if (!btn) return;
+    const index = parseInt(btn.dataset.index, 10);
+    const action = btn.dataset.action;
+    if (isNaN(index) || index < 0 || index >= cart.length) return;
+
+    if (action === 'remove') {
+      cart.splice(index, 1);
+      showError('');
+      renderCart();
+    } else if (action === 'dec') {
+      if (cart[index].quantity > 1) {
+        cart[index].quantity -= 1;
+      } else {
+        cart.splice(index, 1);
+      }
+      showError('');
+      renderCart();
+    } else if (action === 'inc') {
+      if (getQueuedQtyForItem(cart[index].id) < cart[index].unexpired) {
+        cart[index].quantity += 1;
+        showError('');
+        renderCart();
+      } else {
+        showError(`Maximum available unexpired stock reached for '${cart[index].name}' (${cart[index].unexpired}).`);
+      }
+    }
+  });
+
+  cartTbody.addEventListener('change', function (e) {
+    const qtyInput = e.target.closest('.cart-qty-input');
+    if (qtyInput) {
+      const index = parseInt(qtyInput.dataset.index, 10);
+      if (isNaN(index) || index < 0 || index >= cart.length) return;
+      let newQty = parseInt(qtyInput.value, 10);
+      const otherQty = getQueuedQtyForItem(cart[index].id) - cart[index].quantity;
+      const maxAllowed = Math.max(1, cart[index].unexpired - otherQty);
+      if (isNaN(newQty) || newQty < 1) {
+        newQty = 1;
+      } else if (newQty > maxAllowed) {
+        showError(`Only ${cart[index].unexpired} unexpired unit(s) available for '${cart[index].name}'.`);
+        newQty = maxAllowed;
+      } else {
+        showError('');
+      }
+      cart[index].quantity = newQty;
+      renderCart();
+      return;
+    }
+
+    const discInput = e.target.closest('.cart-disc-input');
+    if (discInput) {
+      const index = parseInt(discInput.dataset.index, 10);
+      if (isNaN(index) || index < 0 || index >= cart.length) return;
+      let pct = parseFloat(discInput.value);
+      if (isNaN(pct) || pct < 0) pct = 0;
+      if (pct > 100) pct = 100;
+      cart[index].discount_percent = pct;
+      renderCart();
+    }
+  });
+
+  if (billDiscTypeEl) billDiscTypeEl.addEventListener('change', updateSummaryTotals);
+  if (billDiscValEl) billDiscValEl.addEventListener('input', updateSummaryTotals);
+
+  clearCartBtn.addEventListener('click', function () {
+    cart = [];
+    showError('');
+    renderCart();
+    searchInput.focus();
+  });
+
+  addToCartBtn.addEventListener('click', function () {
+    addCurrentItemToCart();
+  });
+
+  searchInput.addEventListener('input', function () {
+    hiddenItemId.value = '';
+    showError('');
+    renderDropdown(filterItemsByQuery(this.value));
   });
 
   searchInput.addEventListener('focus', function () {
-    const query = this.value.trim().toLowerCase();
-    if (!query) {
-      renderDropdown(itemsData);
-    } else {
-      const matches = itemsData.filter(item =>
-        item.name.toLowerCase().includes(query)
-      );
-      renderDropdown(matches);
-    }
+    renderDropdown(filterItemsByQuery(this.value));
   });
 
   searchInput.addEventListener('keydown', function (e) {
     const items = dropdown.querySelectorAll('.combobox-item');
+
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      form.requestSubmit();
+      return;
+    }
 
     if (e.key === 'ArrowDown') {
       e.preventDefault();
@@ -200,14 +654,14 @@ document.addEventListener('DOMContentLoaded', function () {
       if (filteredItems.length > 0) {
         const targetIndex = activeIndex >= 0 && activeIndex < filteredItems.length ? activeIndex : 0;
         selectItem(filteredItems[targetIndex]);
-      } else {
-        showError(`Medicine "${searchInput.value.trim()}" not found in inventory. Please choose from available stock or create a new item.`);
+      } else if (searchInput.value.trim()) {
+        showError(`Medicine "${searchInput.value.trim()}" not found in inventory.`);
       }
       return;
     }
 
     if (e.key === 'Tab') {
-      if (filteredItems.length > 0 && !hiddenInput.value) {
+      if (filteredItems.length > 0 && !hiddenItemId.value && searchInput.value.trim()) {
         const targetIndex = activeIndex >= 0 && activeIndex < filteredItems.length ? activeIndex : 0;
         selectItem(filteredItems[targetIndex]);
       }
@@ -216,6 +670,18 @@ document.addEventListener('DOMContentLoaded', function () {
 
     if (e.key === 'Escape') {
       dropdown.style.display = 'none';
+    }
+  });
+
+  quantityInput.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      form.requestSubmit();
+      return;
+    }
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      addCurrentItemToCart();
     }
   });
 
@@ -230,26 +696,23 @@ document.addEventListener('DOMContentLoaded', function () {
     });
   }
 
-  // Intercept form submit to ensure shopkeeper picks from the list
   form.addEventListener('submit', function (e) {
-    if (!hiddenInput.value) {
-      const query = searchInput.value.trim().toLowerCase();
-      // Try exact match or top match first
-      const exactMatch = itemsData.find(item => item.name.toLowerCase() === query);
-      if (exactMatch) {
-        selectItem(exactMatch);
-        return; // Allow submission
+    if (searchInput.value.trim() || hiddenItemId.value) {
+      const added = addCurrentItemToCart();
+      if (!added) {
+        e.preventDefault();
+        return;
       }
-
-      if (filteredItems.length > 0) {
-        selectItem(filteredItems[0]);
-        return; // Auto-selected top match, allow submission
-      }
-
-      e.preventDefault();
-      showError('Please select a valid medicine from the dropdown list before completing the sale.');
-      searchInput.focus();
     }
+
+    if (cart.length === 0) {
+      e.preventDefault();
+      showError('Please add at least one medicine to the checkout bill before completing the sale.');
+      searchInput.focus();
+      return;
+    }
+
+    updateSummaryTotals();
   });
 
   document.addEventListener('click', function (e) {
@@ -257,6 +720,83 @@ document.addEventListener('DOMContentLoaded', function () {
       dropdown.style.display = 'none';
     }
   });
+
+  // Initialize 1D/2D Hardware, Serial & Camera Scanner on Checkout
+  if (window.TMScanner) {
+    window.TMScanner.init({
+      inputEl: document.getElementById('checkout-scan-input'),
+      scanBtnEl: document.getElementById('checkout-scan-btn'),
+      cameraBtnEl: document.getElementById('checkout-cam-btn'),
+      serialBtnEl: document.getElementById('checkout-serial-btn'),
+      statusEl: document.getElementById('checkout-scan-status'),
+      onResult: function (data, source, setStatus) {
+        if (data.matched_type === 'invoice' && data.invoice) {
+          setStatus(
+            `Scanned Invoice ${data.invoice.invoice_number} (${data.invoice.total_amount}). Opening return screen...`,
+            'info'
+          );
+          window.location.href = data.invoice.return_url;
+          return;
+        }
+
+        if (data.matched_type === 'item' && data.item) {
+          if (data.batch && data.batch.is_expired) {
+            setStatus(data.message, 'error');
+            showError(data.message);
+            return;
+          }
+          const localItem = itemsById[String(data.item.id)] || data.item;
+          const added = addItemEntry(localItem, 1, data.batch);
+          if (added) {
+            const fmt = (data.parsed && data.parsed.format) ? data.parsed.format : source;
+            const batchNote = data.batch ? ` [Batch: ${data.batch.batch_number}]` : '';
+            setStatus(`Added 1 x ${localItem.name}${batchNote} (${fmt})`, 'ok');
+          } else {
+            setStatus(errorMsg.textContent || 'Could not add scanned item.', 'error');
+          }
+        } else {
+          setStatus(data.message || 'No matching medicine found for scanned code.', 'error');
+        }
+      }
+    });
+  }
+
+  // Refresh connected Printer & 2D Scanner Hardware status
+  const refreshPrinterBtn = document.getElementById('refresh-printer-btn');
+  const printerPill = document.getElementById('printer-pill');
+  const scannerPill = document.getElementById('scanner-pill');
+  const autoPrintCheckbox = document.getElementById('auto-print-receipt');
+  if (refreshPrinterBtn) {
+    refreshPrinterBtn.addEventListener('click', function () {
+      refreshPrinterBtn.disabled = true;
+      Promise.all([
+        fetch("{% url 'printer_status_api' %}").then(r => r.json()).catch(() => null),
+        fetch("{% url 'scanner_status_api' %}").then(r => r.json()).catch(() => null)
+      ]).then(([pData, sData]) => {
+        if (pData && printerPill) {
+          if (pData.connected) {
+            printerPill.textContent = `Printer: ${pData.printer_name} (Auto-Receipt ON)`;
+            printerPill.className = 'printer-pill printer-pill-ok';
+            if (autoPrintCheckbox) autoPrintCheckbox.checked = true;
+          } else {
+            printerPill.textContent = 'No Local Printer (Invoice Mode)';
+            printerPill.className = 'printer-pill printer-pill-idle';
+          }
+        }
+        if (sData && scannerPill) {
+          if (sData.hardware_detected && sData.devices.length > 0) {
+            scannerPill.textContent = `2D Hardware Scanner: ${sData.devices[0].name}`;
+            scannerPill.className = 'printer-pill printer-pill-ok';
+          } else {
+            scannerPill.textContent = '1D/2D HID Scanner Ready';
+            scannerPill.className = 'printer-pill printer-pill-idle';
+          }
+        }
+      }).finally(() => {
+        refreshPrinterBtn.disabled = false;
+      });
+    });
+  }
 });
 </script>
 {% endblock %}

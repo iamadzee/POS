@@ -13,6 +13,9 @@
 
     <form class="medical-form" method="post" action="{% url 'login' %}">
       {% csrf_token %}
+      {% if next %}
+        <input type="hidden" name="next" value="{{ next }}" />
+      {% endif %}
 
       <div class="form-grid" style="grid-template-columns: 1fr;">
         <div class="form-field full">

@@ -2,19 +2,22 @@
 {% load static %}
 
 {% block title %}Archives Vault - Admin Only{% endblock %}
-{% block extra_head %}<script defer src="{% static 'store/table_sort.js' %}"></script>{% endblock %}
+{% block extra_head %}
+  <script defer src="{% static 'store/table_sort.js' %}"></script>
+  <script defer src="{% static 'store/record_tabs.js' %}"></script>
+{% endblock %}
 
 {% block content %}
 <section class="inventory-section">
-  <div class="inventory-card">
+  <div class="inventory-card" data-record-tabs data-initial-tab="{{ active_tab }}">
     <div class="inventory-header" style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 16px;">
       <div>
-        <span class="eyebrow" style="background: #fef3c7; color: #b45309;"> Admin Vault • Invisible to Clerks</span>
+        <span class="eyebrow" style="background: #fef3c7; color: #b45309;">Admin Vault • Invisible to Clerks</span>
         <h1 style="display: flex; align-items: center; gap: 10px;">
-          <span></span> Archives Folder
+          Archives Folder
         </h1>
-        <p style="color: var(--muted); margin: 6px 0 0; font-size: 0.95rem;">
-          Deleted items and stock batches are safely stored here out of sight. You can restore them to active inventory or permanently purge them.
+        <p style="color: var(--grey); margin: 6px 0 0; font-size: 0.95rem;">
+          Deleted items and stock batches are safely stored here out of sight. Review monthly and annual archive records, restore items, or permanently purge them.
         </p>
       </div>
 
@@ -23,58 +26,233 @@
       </div>
     </div>
 
-    <!-- Archived Batches Section -->
-    <div style="margin-top: 24px;">
-      <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px;">
-        <h2 style="font-size: 1.35rem; margin: 0; display: flex; align-items: center; gap: 8px;">
-          <span></span> Archived Stock Batches ({{ archived_batches_count }})
-        </h2>
+    <!-- Monthly, Annual & All-Time Archive Summary Cards -->
+    <div class="stats-grid">
+      <div class="stat-box">
+        <span class="stat-label">Archived This Month ({{ current_month_label }})</span>
+        <strong>{{ month_archived_batches }} batches / {{ month_archived_items }} items</strong>
+        <span class="stat-sub">{{ month_archived_units }} units &middot; Cost value: {{ month_archived_cost }}</span>
       </div>
 
+      <div class="stat-box">
+        <span class="stat-label">Archived This Year ({{ current_year }} Annum)</span>
+        <strong>{{ year_archived_batches }} batches / {{ year_archived_items }} items</strong>
+        <span class="stat-sub">{{ year_archived_units }} units &middot; Cost value: {{ year_archived_cost }}</span>
+      </div>
+
+      <div class="stat-box">
+        <span class="stat-label">All-Time Archived Vault</span>
+        <strong>{{ all_archived_batches_total }} batches / {{ all_archived_items_total }} items</strong>
+        <span class="stat-sub">{{ all_units_archived }} total units &middot; Cost value: {{ all_cost_archived }}</span>
+      </div>
+    </div>
+
+    <!-- Tabs -->
+    <div class="record-tabs" role="tablist">
+      <button type="button" class="record-tab-btn {% if active_tab == 'vault' %}is-active{% endif %}" data-tab-target="vault" role="tab">
+        Archived Vault ({{ archived_batches_count }} batches, {{ archived_items_count }} items)
+      </button>
+      <button type="button" class="record-tab-btn {% if active_tab == 'monthly' %}is-active{% endif %}" data-tab-target="monthly" role="tab">
+        Monthly Archive Records ({{ monthly_archive_records|length }})
+      </button>
+      <button type="button" class="record-tab-btn {% if active_tab == 'annual' %}is-active{% endif %}" data-tab-target="annual" role="tab">
+        Annual (Annum) Archive Records ({{ annual_archive_records|length }})
+      </button>
+    </div>
+
+    <!-- Tab 1: Vault Lists -->
+    <div class="record-tab-panel" data-tab-panel="vault" {% if active_tab != 'vault' %}hidden{% endif %}>
+      <div class="filter-bar">
+        <div class="filter-pills">
+          <a href="{% url 'archives' %}?tab=vault" class="filter-pill {% if not selected_month and not selected_year %}is-active{% endif %}">All Time</a>
+        </div>
+
+        <form method="get" action="{% url 'archives' %}" class="filter-select-form">
+          <input type="hidden" name="tab" value="vault" />
+          <select name="month" onchange="this.form.year.value=''; this.form.submit();" aria-label="Filter archive by month">
+            <option value="">Filter by Month...</option>
+            {% for rec in monthly_archive_records %}
+              <option value="{{ rec.key }}" {% if selected_month == rec.key %}selected{% endif %}>{{ rec.label }}</option>
+            {% endfor %}
+          </select>
+          <select name="year" onchange="this.form.month.value=''; this.form.submit();" aria-label="Filter archive by year">
+            <option value="">Filter by Year...</option>
+            {% for rec in annual_archive_records %}
+              <option value="{{ rec.year }}" {% if selected_year == rec.label %}selected{% endif %}>{{ rec.year }}</option>
+            {% endfor %}
+          </select>
+        </form>
+      </div>
+
+      {% if selected_month or selected_year %}
+        <div class="alert alert-info" style="margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+          <span>Showing records archived in <strong>{{ active_filter_label }}</strong></span>
+          <a href="{% url 'archives' %}" class="filter-pill">Clear Filter</a>
+        </div>
+      {% endif %}
+
+      <!-- Archived Batches Section -->
+      <div style="margin-top: 12px;">
+        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px;">
+          <h2 style="font-size: 1.35rem; margin: 0;">
+            Archived Stock Batches ({{ archived_batches_count }})
+          </h2>
+        </div>
+
+        <div class="table-wrap">
+          <table class="inventory-table">
+            <thead>
+              <tr>
+                <th contenteditable="true" data-sort-type="number" title="Edit the heading and press Enter to sort by batch ID">Batch ID</th>
+                <th contenteditable="true" data-sort-type="text" title="Edit the heading and press Enter to sort by medicine name">Medicine Name</th>
+                <th contenteditable="true" data-sort-type="number" title="Edit the heading and press Enter to sort by quantity">Quantity</th>
+                <th data-sort-type="date" aria-label="Expiry Date">
+                  <button type="button" class="table-sort-button" data-sort-cycle aria-label="Sort expiry date ascending">
+                    Expiry Date <span class="sort-indicator" aria-hidden="true">↕</span>
+                  </button>
+                </th>
+                <th contenteditable="true" data-sort-type="date" title="Edit the heading and press Enter to sort by archive date">Archived On</th>
+                <th style="text-align: right;">Vault Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for batch in archived_batches %}
+                <tr>
+                  <td data-sort-value="{{ batch.id }}">
+                    <span class="receipt-tag">{{ batch.display_batch_number }}</span>
+                    <small style="display:block;color:var(--grey);font-size:11px;">#{{ batch.id }}</small>
+                  </td>
+                  <td>
+                    <strong>{{ batch.item.name }}</strong>
+                    {% if batch.gtin %}
+                      <small style="display:block;color:var(--grey);font-size:11px;font-family:monospace;">GTIN: {{ batch.gtin }}</small>
+                    {% endif %}
+                  </td>
+                  <td>{{ batch.quantity }}</td>
+                  <td data-sort-value="{{ batch.expiry_date|date:'Y-m-d' }}">{{ batch.expiry_date }}</td>
+                  <td data-sort-value="{{ batch.archived_at|date:'Y-m-d H:i:s' }}">{{ batch.archived_at|date:"M d, Y - h:i A"|default:"Recently" }}</td>
+                  <td style="text-align: right;">
+                    <form action="{% url 'restore_batch' batch.id %}" method="post" style="display: inline;">
+                      {% csrf_token %}
+                      <button type="submit" class="btn-restore" title="Restore to active inventory">
+                        ↺ Restore
+                      </button>
+                    </form>
+
+                    <form action="{% url 'delete_batch_permanent' batch.id %}" method="post" style="display: inline;" onsubmit="return confirm('Permanently purge Batch #{{ batch.id }} from the database? This cannot be undone.');">
+                      {% csrf_token %}
+                      <button type="submit" class="btn-delete-perm" title="Delete permanently">
+                        ✕ Purge
+                      </button>
+                    </form>
+                  </td>
+                </tr>
+              {% empty %}
+                <tr>
+                  <td colspan="6" class="empty-state">
+                    No archived batches for {{ active_filter_label }}.
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Archived Items Section -->
+      <div style="margin-top: 34px;">
+        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px;">
+          <h2 style="font-size: 1.35rem; margin: 0;">
+            Archived Medicines ({{ archived_items_count }})
+          </h2>
+        </div>
+
+        <div class="table-wrap">
+          <table class="inventory-table">
+            <thead>
+              <tr>
+                <th contenteditable="true" data-sort-type="text" title="Edit the heading and press Enter to sort by item name">Item Name</th>
+                <th contenteditable="true" data-sort-type="number" title="Edit the heading and press Enter to sort by cost price">Cost Price</th>
+                <th contenteditable="true" data-sort-type="number" title="Edit the heading and press Enter to sort by sale price">Sale Price</th>
+                <th contenteditable="true" data-sort-type="text" title="Edit the heading and press Enter to sort by description">Description</th>
+                <th contenteditable="true" data-sort-type="date" title="Edit the heading and press Enter to sort by archive date">Archived On</th>
+                <th style="text-align: right;">Vault Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for item in archived_items %}
+                <tr>
+                  <td>
+                    <strong>{{ item.name }}</strong>
+                    {% if item.gtin %}
+                      <small style="display:block;color:var(--grey);font-size:11px;font-family:monospace;">GTIN: {{ item.gtin }}</small>
+                    {% endif %}
+                  </td>
+                  <td>{{ item.cost_price }}</td>
+                  <td>{{ item.selling_price }}</td>
+                  <td style="color: var(--grey); font-size: 0.88rem;">{{ item.description|truncatewords:8|default:"None" }}</td>
+                  <td data-sort-value="{{ item.archived_at|date:'Y-m-d H:i:s' }}">{{ item.archived_at|date:"M d, Y - h:i A"|default:"Recently" }}</td>
+                  <td style="text-align: right;">
+                    <form action="{% url 'restore_item' item.id %}" method="post" style="display: inline;">
+                      {% csrf_token %}
+                      <button type="submit" class="btn-restore" title="Restore medicine and all its batches">
+                        ↺ Restore
+                      </button>
+                    </form>
+
+                    <form action="{% url 'delete_item_permanent' item.id %}" method="post" style="display: inline;" onsubmit="return confirm('Permanently delete {{ item.name }} and all its batches? This cannot be undone.');">
+                      {% csrf_token %}
+                      <button type="submit" class="btn-delete-perm" title="Delete permanently">
+                        ✕ Purge
+                      </button>
+                    </form>
+                  </td>
+                </tr>
+              {% empty %}
+                <tr>
+                  <td colspan="6" class="empty-state">
+                    No archived medicines for {{ active_filter_label }}.
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tab 2: Monthly Archive Records -->
+    <div class="record-tab-panel" data-tab-panel="monthly" {% if active_tab != 'monthly' %}hidden{% endif %}>
       <div class="table-wrap">
         <table class="inventory-table">
           <thead>
             <tr>
-              <th contenteditable="true" data-sort-type="number" title="Edit the heading and press Enter to sort by batch ID">Batch ID</th>
-              <th contenteditable="true" data-sort-type="text" title="Edit the heading and press Enter to sort by medicine name">Medicine Name</th>
-              <th contenteditable="true" data-sort-type="number" title="Edit the heading and press Enter to sort by quantity">Quantity</th>
-              <th data-sort-type="date" aria-label="Expiry Date">
-                <button type="button" class="table-sort-button" data-sort-cycle aria-label="Sort expiry date ascending">
-                  Expiry Date <span class="sort-indicator" aria-hidden="true">↕</span>
-                </button>
-              </th>
-              <th contenteditable="true" data-sort-type="date" title="Edit the heading and press Enter to sort by archive date">Archived On</th>
-              <th style="text-align: right;">Vault Actions</th>
+              <th>Month</th>
+              <th>Archived Medicines</th>
+              <th>Archived Batches</th>
+              <th>Archived Units</th>
+              <th>Archived Cost Value</th>
+              <th>Archived Retail Value</th>
+              <th style="text-align: right;">Details</th>
             </tr>
           </thead>
           <tbody>
-            {% for batch in archived_batches %}
+            {% for rec in monthly_archive_records %}
               <tr>
-                <td data-sort-value="{{ batch.id }}">#{{ batch.id }}</td>
-                <td><strong>{{ batch.item.name }}</strong></td>
-                <td>{{ batch.quantity }}</td>
-                <td data-sort-value="{{ batch.expiry_date|date:'Y-m-d' }}">{{ batch.expiry_date }}</td>
-                <td data-sort-value="{{ batch.archived_at|date:'Y-m-d H:i:s' }}">{{ batch.archived_at|date:"M d, Y - h:i A"|default:"Recently" }}</td>
+                <td><strong>{{ rec.label }}</strong></td>
+                <td>{{ rec.items_count }}</td>
+                <td>{{ rec.batches_count }}</td>
+                <td>{{ rec.units_archived }}</td>
+                <td>{{ rec.cost_value }}</td>
+                <td><strong>{{ rec.selling_value }}</strong></td>
                 <td style="text-align: right;">
-                  <form action="{% url 'restore_batch' batch.id %}" method="post" style="display: inline;">
-                    {% csrf_token %}
-                    <button type="submit" class="btn-restore" title="Restore to active inventory">
-                      ↺ Restore
-                    </button>
-                  </form>
-
-                  <form action="{% url 'delete_batch_permanent' batch.id %}" method="post" style="display: inline;" onsubmit="return confirm('Permanently purge Batch #{{ batch.id }} from the database? This cannot be undone.');">
-                    {% csrf_token %}
-                    <button type="submit" class="btn-delete-perm" title="Delete permanently">
-                      ✕ Purge
-                    </button>
-                  </form>
+                  <a href="{% url 'archives' %}?month={{ rec.key }}&tab=vault" class="btn-archive-sm">View Month</a>
                 </td>
               </tr>
             {% empty %}
               <tr>
-                <td colspan="6" class="empty-state">
-                  No archived batches. Deleted batches will appear here safely.
+                <td colspan="7" class="empty-state">
+                  No monthly archive records available yet.
                 </td>
               </tr>
             {% endfor %}
@@ -83,54 +261,38 @@
       </div>
     </div>
 
-    <!-- Archived Items Section -->
-    <div style="margin-top: 38px;">
-      <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px;">
-        <h2 style="font-size: 1.35rem; margin: 0; display: flex; align-items: center; gap: 8px;">
-          <span></span> Archived Medicines ({{ archived_items_count }})
-        </h2>
-      </div>
-
+    <!-- Tab 3: Annual (Annum) Archive Records -->
+    <div class="record-tab-panel" data-tab-panel="annual" {% if active_tab != 'annual' %}hidden{% endif %}>
       <div class="table-wrap">
         <table class="inventory-table">
           <thead>
             <tr>
-              <th contenteditable="true" data-sort-type="text" title="Edit the heading and press Enter to sort by item name">Item Name</th>
-              <th contenteditable="true" data-sort-type="number" title="Edit the heading and press Enter to sort by cost price">Cost Price</th>
-              <th contenteditable="true" data-sort-type="number" title="Edit the heading and press Enter to sort by sale price">Sale Price</th>
-              <th contenteditable="true" data-sort-type="text" title="Edit the heading and press Enter to sort by description">Description</th>
-              <th contenteditable="true" data-sort-type="date" title="Edit the heading and press Enter to sort by archive date">Archived On</th>
-              <th style="text-align: right;">Vault Actions</th>
+              <th>Year (Annum)</th>
+              <th>Archived Medicines</th>
+              <th>Archived Batches</th>
+              <th>Archived Units</th>
+              <th>Archived Cost Value</th>
+              <th>Archived Retail Value</th>
+              <th style="text-align: right;">Details</th>
             </tr>
           </thead>
           <tbody>
-            {% for item in archived_items %}
+            {% for rec in annual_archive_records %}
               <tr>
-                <td><strong>{{ item.name }}</strong></td>
-                <td>{{ item.cost_price }}</td>
-                <td>{{ item.selling_price }}</td>
-                <td style="color: var(--muted); font-size: 0.88rem;">{{ item.description|truncatewords:8|default:"None" }}</td>
-                <td data-sort-value="{{ item.archived_at|date:'Y-m-d H:i:s' }}">{{ item.archived_at|date:"M d, Y - h:i A"|default:"Recently" }}</td>
+                <td><strong>{{ rec.year }}</strong></td>
+                <td>{{ rec.items_count }}</td>
+                <td>{{ rec.batches_count }}</td>
+                <td>{{ rec.units_archived }}</td>
+                <td>{{ rec.cost_value }}</td>
+                <td><strong>{{ rec.selling_value }}</strong></td>
                 <td style="text-align: right;">
-                  <form action="{% url 'restore_item' item.id %}" method="post" style="display: inline;">
-                    {% csrf_token %}
-                    <button type="submit" class="btn-restore" title="Restore medicine and all its batches">
-                      ↺ Restore
-                    </button>
-                  </form>
-
-                  <form action="{% url 'delete_item_permanent' item.id %}" method="post" style="display: inline;" onsubmit="return confirm('Permanently delete {{ item.name }} and all its batches? This cannot be undone.');">
-                    {% csrf_token %}
-                    <button type="submit" class="btn-delete-perm" title="Delete permanently">
-                      ✕ Purge
-                    </button>
-                  </form>
+                  <a href="{% url 'archives' %}?year={{ rec.year }}&tab=vault" class="btn-archive-sm">View Year</a>
                 </td>
               </tr>
             {% empty %}
               <tr>
-                <td colspan="6" class="empty-state">
-                  No archived medicines. When you delete a medicine, it is preserved here.
+                <td colspan="7" class="empty-state">
+                  No annual archive records available yet.
                 </td>
               </tr>
             {% endfor %}
