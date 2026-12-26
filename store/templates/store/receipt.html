@@ -46,7 +46,7 @@
   </div>
 
   <!-- 80mm Thermal POS Receipt Layout -->
-  <div class="receipt-sheet">
+  <div class="receipt-sheet" style="color: #111111 !important;">
     <div class="receipt-center">
       <div class="receipt-store">TIMES MEDICAL</div>
       <div class="receipt-sub">Medical Supply &amp; Care</div>
@@ -80,9 +80,6 @@
       {% for sale in sales %}
         <div class="receipt-item-line">
           <div class="receipt-item-name">{{ sale.item_name }}</div>
-          {% if sale.batch_number %}
-            <div style="font-size: 11px; color: #444;">&nbsp;&nbsp;Batch: {{ sale.batch_number }}</div>
-          {% endif %}
           <div class="receipt-row">
             <span>&nbsp;&nbsp;{{ sale.quantity }} x {{ sale.selling_price }}{% if sale.discount_amount > 0 %} (-{{ sale.discount_amount }}){% endif %}</span>
             <span>{{ sale.total_price }}</span>
@@ -114,6 +111,11 @@
     <div class="receipt-center receipt-thanks">
       <div>Thank you for visiting Times Medical!</div>
       <div>Get well soon.</div>
+    </div>
+
+    <div class="receipt-divider"></div>
+    <div class="receipt-policy" style="font-size: 10px; line-height: 1.35; text-align: justify;">
+      For the safety of our valued customer, items without seal, i.e nasal spray, mouth wash and throat spray are not returnable or adjustable.
     </div>
   </div>
 

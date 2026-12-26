@@ -1113,6 +1113,10 @@ select:focus {
   color: #111111;
 }
 
+.receipt-sheet * {
+  color: #111111 !important;
+}
+
 .receipt-center {
   text-align: center;
 }
@@ -1125,7 +1129,6 @@ select:focus {
 
 .receipt-sub {
   font-size: 11px;
-  color: #444444;
 }
 
 .receipt-divider {
@@ -1191,6 +1194,11 @@ select:focus {
 
   body {
     background: #ffffff !important;
+  }
+
+  .receipt-sheet,
+  .receipt-sheet * {
+    color: #111111 !important;
   }
 
   .page-shell {
