@@ -1,4 +1,4 @@
-/* Times Medical basic stylesheet */
+/* Time Medical basic stylesheet */
 
 :root {
   --page-bg: #eeeeee;
@@ -1110,11 +1110,14 @@ select:focus {
   font-family: "Courier New", Courier, monospace;
   font-size: 13px;
   line-height: 1.45;
-  color: #111111;
+  color: #000000;
+  font-weight: bold;
 }
 
+.receipt-sheet,
 .receipt-sheet * {
-  color: #111111 !important;
+  color: #000000 !important;
+  -webkit-text-fill-color: #000000 !important;
 }
 
 .receipt-center {
@@ -1132,12 +1135,12 @@ select:focus {
 }
 
 .receipt-divider {
-  border-top: 1px dashed #333333;
+  border-top: 1px dashed #000000;
   margin: 8px 0;
 }
 
 .receipt-divider-double {
-  border-top: 2px solid #111111;
+  border-top: 2px solid #000000;
   margin: 8px 0;
 }
 
@@ -1192,22 +1195,35 @@ select:focus {
     display: none !important;
   }
 
+  html,
+  body {
+    height: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+
   body {
     background: #ffffff !important;
   }
 
   .receipt-sheet,
   .receipt-sheet * {
-    color: #111111 !important;
+    color: #000000 !important;
+    -webkit-text-fill-color: #000000 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
 
   .page-shell {
+    height: auto !important;
+    margin: 0 !important;
     padding: 0 !important;
   }
 
   .inventory-section {
-    width: 100% !important;
-    max-width: none !important;
+    height: auto !important;
     margin: 0 !important;
   }
 

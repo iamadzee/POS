@@ -1,7 +1,7 @@
 {% extends "store/layout.html" %}
 {% load static %}
 
-{% block title %}Invoice {{ invoice_number }} - Times Medical{% endblock %}
+{% block title %}Invoice {{ invoice_number }} - Time Medical{% endblock %}
 {% block extra_head %}<script defer src="{% static 'store/scanner.js' %}"></script>{% endblock %}
 
 {% block content %}
@@ -62,7 +62,7 @@
       <div class="invoice-brand">
         <div class="brand-mark">TM</div>
         <div>
-          <div class="invoice-store-name">TIMES MEDICAL</div>
+          <div class="invoice-store-name">TIME MEDICAL</div>
           <div class="invoice-store-sub">Medical Supply &amp; Care</div>
         </div>
       </div>
@@ -147,7 +147,7 @@
         <div id="invoice-barcode" class="barcode-box" style="margin: 6px 0 10px;"></div>
         <div class="invoice-label">Notes</div>
         <p style="margin: 4px 0 0; font-size: 13px; color: var(--grey);">
-          Thank you for trusting Times Medical. Please present this invoice or scan the barcode above for any eligible returns.
+          Thank you for trusting Time Medical. Please present this invoice or scan the barcode above for any eligible returns.
         </p>
       </div>
 
@@ -216,7 +216,7 @@
     {% endif %}
 
     <div class="invoice-footer">
-      <span>Times Medical &mdash; Official Sales Invoice</span>
+      <span>Time Medical &mdash; Official Sales Invoice</span>
       <span>Generated on {{ created_at|date:"Y-m-d H:i" }}</span>
     </div>
   </div>

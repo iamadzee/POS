@@ -1,4 +1,4 @@
-/* Times Medical 1D/2D Barcode, QR & GS1 DataMatrix Hardware + Camera Scanner Engine */
+/* Time Medical 1D/2D Barcode, QR & GS1 DataMatrix Hardware + Camera Scanner Engine */
 (function (window) {
   "use strict";
 

@@ -3,6 +3,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 from decimal import Decimal
 
 
@@ -138,7 +139,7 @@ def format_receipt_text(
 
     lines = [
         dbl,
-        center("TIMES MEDICAL"),
+        center("TIME MEDICAL"),
         center("Medical Supply & Care"),
         dbl,
         lr("Invoice:", str(invoice_number)),
@@ -163,11 +164,8 @@ def format_receipt_text(
         unit_price = Decimal(str(row["unit_price"]))
         line_total = Decimal(str(row["total_price"]))
         line_disc = Decimal(str(row.get("discount_amount") or 0))
-        batch_no = str(row.get("batch_number") or "").strip()
 
         lines.append(name[:width])
-        if batch_no:
-            lines.append(f"  Batch: {batch_no}"[:width])
         detail = f"  {qty} x {unit_price:.2f}"
         if line_disc > 0:
             detail += f" (-{line_disc:.2f})"
@@ -185,8 +183,12 @@ def format_receipt_text(
     lines.append(lr("GRAND TOTAL:", f"{Decimal(str(total_amount)):.2f}"))
     lines.append(dbl)
     lines.append("")
-    lines.append(center("Thank you for visiting Times Medical!"))
+    lines.append(center("Thank you for visiting Time Medical!"))
     lines.append(center("Get well soon."))
+    lines.append(sep)
+    policy = "For the safety of our valued customer, items without seal, i.e nasal spray, mouth wash and throat spray are not returnable or adjustable."
+    for start in range(0, len(policy), width):
+        lines.append(policy[start:start + width])
     lines.append("")
     return "\n".join(lines) + "\n"
 
@@ -212,8 +214,9 @@ def send_receipt_to_printer(receipt_text, printer_info=None):
         device = info.get("device", "")
         try:
             with open(device, "wb") as handle:
-                handle.write(receipt_text.encode("utf-8", errors="replace"))
-                handle.write(b"\n\n\n")
+                handle.write(b"\x1b@")
+                handle.write(receipt_text.encode("utf-8", errors="replace").rstrip(b"\n"))
+                handle.write(b"\x1b\x64\x03\x1dV\x00")
             return {
                 "printed": True,
                 "printer_name": printer_name,
@@ -237,14 +240,20 @@ def send_receipt_to_printer(receipt_text, printer_info=None):
                 "method": "cups",
                 "reason": "'lp' command not found.",
             }
+        temp_path = None
         try:
+            fd, temp_path = tempfile.mkstemp(prefix="times-medical-receipt-", suffix=".bin")
+            with os.fdopen(fd, "wb") as handle:
+                handle.write(b"\x1b@")
+                handle.write(receipt_text.encode("utf-8", errors="replace").rstrip(b"\n"))
+                handle.write(b"\x1b\x64\x03\x1dV\x00")
+
             cmd = [lp_bin]
             if printer_name:
                 cmd.extend(["-d", printer_name])
+            cmd.extend(["-o", "raw", temp_path])
             res = subprocess.run(
                 cmd,
-                input=receipt_text,
-                text=True,
                 capture_output=True,
                 timeout=3,
             )
@@ -268,6 +277,12 @@ def send_receipt_to_printer(receipt_text, printer_info=None):
                 "method": "cups",
                 "reason": str(exc),
             }
+        finally:
+            if temp_path:
+                try:
+                    os.unlink(temp_path)
+                except OSError:
+                    pass
 
     return {
         "printed": False,

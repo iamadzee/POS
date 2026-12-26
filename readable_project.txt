@@ -1012,7 +1012,7 @@ store/templates/store/layout.html:3:<html lang="en">
 store/templates/store/layout.html:4:  <head>
 store/templates/store/layout.html:5:    <meta charset="UTF-8" />
 store/templates/store/layout.html:6:    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-store/templates/store/layout.html:7:    <title>{% block title %}Times Medical{% endblock %}</title>
+store/templates/store/layout.html:7:    <title>{% block title %}Time Medical{% endblock %}</title>
 store/templates/store/layout.html:8:    <link rel="stylesheet" href="{% static 'store/styles.css' %}" />
 store/templates/store/layout.html:9:    {% block extra_head %}{% endblock %}
 store/templates/store/layout.html:10:  </head>
@@ -1022,7 +1022,7 @@ store/templates/store/layout.html:13:      <div class="container nav-wrap">
 store/templates/store/layout.html:14:        <div class="brand-wrap">
 store/templates/store/layout.html:15:          <div class="brand-mark">TM</div>
 store/templates/store/layout.html:16:          <div>
-store/templates/store/layout.html:17:            <div class="brand-name">Times Medical</div>
+store/templates/store/layout.html:17:            <div class="brand-name">Time Medical</div>
 store/templates/store/layout.html:18:            <div class="brand-sub">Medical Supply & Care</div>
 store/templates/store/layout.html:19:          </div>
 store/templates/store/layout.html:20:        </div>

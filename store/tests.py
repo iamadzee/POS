@@ -622,7 +622,7 @@ class MultiCheckoutAndPeriodicRecordsTests(TestCase):
         # Receipt HTML and plain text endpoints work even without a local printer
         rec_res = self.client.get(reverse('receipt_detail', args=[inv.invoice_number]))
         self.assertEqual(rec_res.status_code, 200)
-        self.assertContains(rec_res, "TIMES MEDICAL")
+        self.assertContains(rec_res, "TIME MEDICAL")
         self.assertContains(rec_res, "Paracetamol 500mg")
 
         txt_res = self.client.get(reverse('receipt_detail', args=[inv.invoice_number]) + '?format=txt')
