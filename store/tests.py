@@ -1,8 +1,14 @@
 from datetime import date, timedelta
 from decimal import Decimal
+import io
+import sqlite3
+import tempfile
+import zipfile
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, Client
 from django.urls import reverse
 from store.models import User, Item, Batch, Sale
+from store.views import _replace_sqlite_database
 
 class ModelTests(TestCase):
     def setUp(self):
@@ -192,6 +198,46 @@ class RoleAndArchiveViewTests(TestCase):
         self.assertFalse(Item.objects.exists())
         self.assertFalse(Batch.objects.exists())
         self.assertTrue(User.objects.filter(id=self.admin_user.id).exists())
+
+    def test_admin_cannot_upload_invalid_backup_zip(self):
+        self.client.force_login(self.admin_user)
+        backup = SimpleUploadedFile(
+            'backup.zip',
+            b'not a zip archive',
+            content_type='application/zip',
+        )
+
+        response = self.client.post(reverse('create_backup'), {
+            'action': 'upload',
+            'backup_file': backup,
+        }, follow=True)
+
+        self.assertContains(response, "not a valid ZIP backup")
+
+    def test_restore_database_replacement_stays_on_database_filesystem(self):
+        with tempfile.TemporaryDirectory() as source_dir, tempfile.TemporaryDirectory() as database_dir:
+            source_path = f"{source_dir}/db.sqlite3"
+            database_path = f"{database_dir}/db.sqlite3"
+
+            source_db = sqlite3.connect(source_path)
+            source_db.execute("CREATE TABLE restored_marker (value TEXT)")
+            source_db.execute("INSERT INTO restored_marker VALUES ('restored')")
+            source_db.commit()
+            source_db.close()
+
+            original_db = sqlite3.connect(database_path)
+            original_db.execute("CREATE TABLE original_marker (value TEXT)")
+            original_db.commit()
+            original_db.close()
+
+            _replace_sqlite_database(source_path, database_path)
+
+            restored_db = sqlite3.connect(database_path)
+            marker = restored_db.execute(
+                "SELECT value FROM restored_marker"
+            ).fetchone()
+            restored_db.close()
+            self.assertEqual(marker, ('restored',))
 
     def test_clerk_access_allowed_and_denied_views(self):
         self.client.login(username="clerk", password="clerk123")
@@ -1006,4 +1052,3 @@ class AdvancedFeaturesTests(TestCase):
         res_fwd = self.client.get(reverse('returns_list'), {'q': 'Paracetamol, Cetirizine'}, follow=True)
         self.assertEqual(res_fwd.status_code, 200)
         self.assertContains(res_fwd, "INV-EXACT-4")
-

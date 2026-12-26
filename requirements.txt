@@ -1,0 +1,9 @@
+Django==6.1.2
+channels==4.3.2
+daphne==4.2.3
+pillow==13.0.0
+python-barcode==0.16.1
+python-escpos==3.1
+qrcode==8.3.1
+requests==2.34.2
+pywin32==305.1.0

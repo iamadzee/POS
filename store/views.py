@@ -3,6 +3,7 @@ import json
 import os
 import re
 import shutil
+import sqlite3
 import tempfile
 import uuid
 import zipfile
@@ -69,6 +70,54 @@ def _parse_year(value):
         return int(value.strip())
     except ValueError:
         return None
+
+
+def _replace_sqlite_database(source_path, database_path):
+    """Replace a SQLite database from a file on a possibly different filesystem."""
+    database_path = os.path.abspath(database_path)
+    database_dir = os.path.dirname(database_path)
+    os.makedirs(database_dir, exist_ok=True)
+
+    connection = sqlite3.connect(f"file:{source_path}?mode=ro", uri=True)
+    try:
+        quick_check = connection.execute("PRAGMA quick_check").fetchone()
+        if not quick_check or quick_check[0] != "ok":
+            raise ValueError("The uploaded database failed SQLite integrity validation.")
+    finally:
+        connection.close()
+
+    fd, replacement_path = tempfile.mkstemp(
+        prefix=f".{os.path.basename(database_path)}.restore-",
+        suffix=".tmp",
+        dir=database_dir,
+    )
+    os.close(fd)
+
+    rollback_path = None
+    try:
+        shutil.copyfile(source_path, replacement_path)
+        if os.path.exists(database_path):
+            fd, rollback_path = tempfile.mkstemp(
+                prefix=f".{os.path.basename(database_path)}.rollback-",
+                suffix=".tmp",
+                dir=database_dir,
+            )
+            os.close(fd)
+            shutil.copyfile(database_path, rollback_path)
+
+        connections.close_all()
+        os.replace(replacement_path, database_path)
+        replacement_path = None
+    except Exception:
+        if rollback_path and os.path.exists(rollback_path) and os.path.exists(database_path):
+            os.replace(rollback_path, database_path)
+            rollback_path = None
+        raise
+    finally:
+        if replacement_path and os.path.exists(replacement_path):
+            os.unlink(replacement_path)
+        if rollback_path and os.path.exists(rollback_path):
+            os.unlink(rollback_path)
 
 
 def _safe_next_url(request, candidate):
@@ -2153,8 +2202,7 @@ def create_backup(request):
                         media_files.append((member_name, member_path))
 
             db_path = os.path.abspath(str(settings.DATABASES['default']['NAME']))
-            connections.close_all()
-            os.replace(database_temp_path, db_path)
+            _replace_sqlite_database(database_temp_path, db_path)
 
             media_root = getattr(settings, 'MEDIA_ROOT', None)
             if media_root:
